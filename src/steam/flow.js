@@ -385,16 +385,29 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       setState('BAD_END');
     }
   });
+  // Wrong answer: enter BAD_END on the knockback event itself and hold it
+  // through DYING/GAMEOVER (dialogue-closed normally sets it first; this
+  // keeps the state even if event order or engine state differs).
+  window.addEventListener('steam:wrong-choice', () => {
+    if (mode !== 'story') return;
+    if (!pendingBadEnd) pendingBadEnd = { stageIndex };
+    setState('BAD_END');
+  });
   window.addEventListener('steam:shop-closed', (e) => {
     if (!e.detail || !e.detail.isBossShop || mode !== 'story') return;
     if (pendingEpilogue) { showEpilogue(); return; }
     if (state === 'GOOD_END') setState('STAGE_CLIMB');
   });
-  window.addEventListener('steam:dying', () => { engineDying = true; });
+  window.addEventListener('steam:dying', () => {
+    engineDying = true;
+    if (pendingBadEnd && mode === 'story') setState('BAD_END'); // hold through the fall
+  });
   window.addEventListener('steam:game-over', () => {
     engineDying = false;
     engineGameOver = true;
+    const wasBadEnd = !!pendingBadEnd;
     recordBadEnd();
+    if (wasBadEnd && mode === 'story') setState('BAD_END'); // until retry/title
     updateDirectBtn();
   });
   window.addEventListener('steam:run-started', () => {
@@ -412,6 +425,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     }, true);
   }
   document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return; // dialogue layer already consumed this key
     const dlgOpen = document.getElementById('dlgOverlay')
       && document.getElementById('dlgOverlay').classList.contains('open');
     if (dlgOpen) return;

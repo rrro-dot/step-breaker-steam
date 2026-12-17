@@ -1343,6 +1343,7 @@ function pickSkill(id, rareBonus = false) {
 
 function finalizeGameOver() {
   if (S.state !== 'DYING' && S.state !== 'GAMEOVER') return;
+  const wasDying = S.state === 'DYING'; // STEAM PATCH: dispatch game-over once per death
   clearPendingDir();
   S.state = 'GAMEOVER';
   S.gameOverLockout = 0.2;
@@ -1361,7 +1362,7 @@ function finalizeGameOver() {
   gameOverOverlay.classList.remove('hidden');
   updatePanel();
   // STEAM PATCH: shell counts consecutive fails per stage for the assist.
-  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+  if (wasDying && typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     window.dispatchEvent(new CustomEvent('steam:game-over',
       { detail: { floor: S.floor, stageIndex: steamStageIdxForFloor(S.floor) } }));
   }

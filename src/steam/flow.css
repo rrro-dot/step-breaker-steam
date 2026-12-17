@@ -1,7 +1,7 @@
 /* Steam scene-flow overlays (title/intro/menus/pause/epilogue) over the
    CENTERED_WINGS stage. Royal palette vars come from steam.html :root. */
 .flow-overlay{position:absolute;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
-  background:radial-gradient(90% 90% at 50% 35%,rgba(201,42,66,.22),transparent 60%),rgba(10,9,15,.88);
+  background:radial-gradient(90% 90% at 50% 35%,rgba(201,42,66,.22),transparent 60%),#0a090f; /* opaque: engine start overlay must not bleed through */
   color:var(--royal-ivory,#F6F1E7);font-family:var(--font-ui,sans-serif)}
 .flow-overlay.open{display:flex}
 .flow-panel{display:flex;flex-direction:column;align-items:center;gap:.9cqw;max-width:72%;text-align:center}

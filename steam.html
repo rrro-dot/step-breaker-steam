@@ -397,7 +397,8 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .stage{position:relative;width:min(100dvw,calc(100dvh*16/9));aspect-ratio:16/9;max-height:100dvh;
   container-type:inline-size;overflow:hidden;background:var(--royal-black);
   border:3px solid var(--royal-gold);
-  display:grid;grid-template-columns:656fr 608fr 656fr;}
+  display:grid;grid-template-columns:minmax(0,656fr) minmax(0,608fr) minmax(0,656fr);}
+.stage>*{min-width:0;min-height:0;} /* fr tracks must shrink below content min-size, else right wing overflows */
 /* BGM beat bounce (Helltaker-style), synced via --beat-duration */
 .bpm-bounce{transform-origin:bottom center;animation:beatBounce var(--beat-duration) steps(2,end) infinite;}
 @keyframes beatBounce{0%,100%{transform:translateY(0) scaleY(1)}50%{transform:translateY(.35cqw) scaleY(.975)}}
@@ -602,8 +603,6 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
             <button id="btnRestart" type="button" class="arcade-btn btn-start">↻ 즉시 재시작 (Space / Enter / R)</button>
             <button id="btnAssistBoss" type="button" class="arcade-btn btn-start hidden">👑 보스 직행 (어시스트)</button>
           </div>
-</div>
-
       </div>
 <div id="controlsRow" class="controls-row">
           <button id="btnLeft" type="button" class="arcade-btn btn-dir btn-left">

@@ -104,6 +104,9 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
     choicesEl.classList.remove('open');
     fly.classList.remove('go'); stamp.classList.remove('go'); toast.classList.remove('go');
     ov.classList.add('open');
+    // Never stack dialogue over the engine game-over panel.
+    const go = $('gameOverOverlay');
+    if (go) go.classList.add('hidden');
     hint.textContent = autoOpened ? S.hintAuto : S.hint;
     pauseGame(true);
     showLine(stageData.lines[0]);
@@ -184,7 +187,10 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
       if (e.key === 't' || e.key === 'T') { e.preventDefault(); open(); }
       return;
     }
-    e.preventDefault(); e.stopPropagation();
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    // stopImmediatePropagation: flow.js listens on the same node; without it
+    // the confirm Enter that closes a wrong-answer dialogue leaks into the
+    // flow instant-retry handler and BAD_END is skipped straight to climb.
     // Auto-opened dialogue cannot be Esc-escaped (lines, choices and the
     // result screen alike); only the confirm input moves it forward.
     if (e.key === 'Escape') { if (!autoOpened) close(); }

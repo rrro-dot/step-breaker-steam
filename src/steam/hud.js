@@ -151,9 +151,13 @@ export function initSteamHud({ locale = 'ko' } = {}) {
       }
     });
   }
+  let countedThisRun = false; // one fail count per run, however often game-over fires
+  window.addEventListener('steam:run-started', () => { countedThisRun = false; });
   window.addEventListener('steam:game-over', (e) => {
+    if (countedThisRun) return;
     const floor = e.detail && Number(e.detail.floor);
     if (!Number.isFinite(floor)) return;
+    countedThisRun = true;
     const at = stageAtFloor(floor);
     if (at.endless) { resetFails(); return; }
     if (at.index === failStage) failCount += 1;
