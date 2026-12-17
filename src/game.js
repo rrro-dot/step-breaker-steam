@@ -50,6 +50,23 @@ import { computeCardUILayout, hitTestCardUI, renderCardUI, syncCardUILayout, upd
 // ---------------------------------------------------------------------
 export const S = {};
 
+// STEAM PATCH (neutral, theme-free): the Steam shell may inject per-stage
+// climb targets as a plain number array (window.__STEAM_STAGE_TARGETS__)
+// before this module loads. Story stages then trigger the boss after that
+// many floors each (cumulative); past the last entry, and whenever the flag
+// is absent (mobile/endless), the original 100F boss cycle is unchanged.
+const STEAM_STAGE_TARGETS = (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__
+  && Array.isArray(window.__STEAM_STAGE_TARGETS__) && window.__STEAM_STAGE_TARGETS__.length)
+  ? window.__STEAM_STAGE_TARGETS__.map((n) => Math.max(1, Math.floor(n) || 0)).filter((n) => n > 0)
+  : null;
+let steamStageIdx = 0;
+function steamBossIntervalFor(idx) {
+  return (STEAM_STAGE_TARGETS && idx < STEAM_STAGE_TARGETS.length)
+    ? STEAM_STAGE_TARGETS[idx] : BOSS_INTERVAL;
+}
+function resetBossFloor() { steamStageIdx = 0; S.nextBossFloor = steamBossIntervalFor(0); }
+function advanceBossFloor() { steamStageIdx += 1; S.nextBossFloor += steamBossIntervalFor(steamStageIdx); }
+
 const workspaceEl = document.getElementById('workspace');
 const cabinetEl = document.getElementById('cabinet');
 const viewportWrap = document.getElementById('viewportWrap');
@@ -311,7 +328,7 @@ S.shockwaveSteps = 0;
 S.forkRiskFloors = 0;
 S.forkSafeFloors = 0;
 S.nextShopFloor = SHOP_FIRST;
-S.nextBossFloor = BOSS_INTERVAL;
+resetBossFloor();
 S.nextHourglassFloor = 22;
 S.shopRefillUsed = false;
 S.isBossShop = false;
@@ -601,7 +618,7 @@ function startGame() {
   S.shieldBreakTimer = 0; S.shieldBreakSlot = -1; S.shieldShards = [];
   S.shockwaveSteps = 0;
   S.forkRiskFloors = 0; S.forkSafeFloors = 0;
-  S.nextShopFloor = SHOP_FIRST; S.nextBossFloor = BOSS_INTERVAL; S.nextHourglassFloor = 22;
+  S.nextShopFloor = SHOP_FIRST; resetBossFloor(); S.nextHourglassFloor = 22;
   S.shopRefillUsed = false; S.isBossShop = false;
 
   S.targetFlagFloor = S.bestFloor > 0 ? S.bestFloor : 20;
@@ -1025,7 +1042,7 @@ function advanceOneStep(stair, isFork) {
     clearPendingDir();
     S.lastBossCountdown = 0;
     const bType = getBossTypeForFloor(S.nextBossFloor);
-    S.nextBossFloor += BOSS_INTERVAL;
+    advanceBossFloor();
     ensureStairs();
     startBossStage(bType);
     return;
@@ -1281,12 +1298,31 @@ function triggerGameOver(reason, kind = 'fall', dir = S.player.dir) {
   updatePanel();
 }
 
+// STEAM PATCH (neutral events): wing HUD floor sync + wrong-choice knockback.
+// The dialogue layer dispatches 'steam:wrong-choice'; the engine answers with
+// its existing comic knockback death. No theme names cross this boundary.
+let steamLastBroadcastFloor = -1;
+function steamBroadcastFloor() {
+  if (!STEAM_STAGE_TARGETS || S.floor === steamLastBroadcastFloor) return;
+  steamLastBroadcastFloor = S.floor;
+  window.dispatchEvent(new CustomEvent('steam:floor-changed',
+    { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor, stageIndex: steamStageIdx } }));
+}
+if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+  window.addEventListener('steam:wrong-choice', (e) => {
+    if (S.state !== 'PLAYING' && S.state !== 'AUTO_MOVE') return;
+    if (S.paused) togglePause();
+    triggerGameOver((e.detail && e.detail.reason) || '오답!', 'knockback', 1);
+  });
+}
+
 // =====================================================================
 // 13. FIXED UPDATE LOOP (60Hz)
 // =====================================================================
 function updateFixed(dt) {
   if (S.paused) return; // 일시정지: 로직 전체 동결 (렌더는 계속)
   S.tickCount++;
+  steamBroadcastFloor(); // STEAM PATCH: wing HUD sync (no-op without stage targets)
   Lighting.update(dt);
   if (S.gameOverLockout > 0) S.gameOverLockout = Math.max(0, S.gameOverLockout - dt);
   if (S.borderFlash.timer > 0) S.borderFlash.timer = Math.max(0, S.borderFlash.timer - dt);
@@ -1478,7 +1514,7 @@ function updateFixed(dt) {
 
         if (S.floor >= S.nextBossFloor) {
           const bt = getBossTypeForFloor(S.nextBossFloor);
-          S.nextBossFloor += BOSS_INTERVAL; startBossStage(bt);
+          advanceBossFloor(); startBossStage(bt);
         } else if (S.floor >= S.nextShopFloor) {
           S.nextShopFloor += SHOP_INTERVAL; S.isBossShop = false; openShop();
         }

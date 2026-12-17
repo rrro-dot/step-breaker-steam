@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>STEP BREAKER — Steam CENTERED_WINGS 프로토타입 (비공개 검증용)</title>
-<!-- 테마(요괴 기숙사 가안)는 미확정 플레이스홀더. 실제 게임 코드는 src/*.js 복사본, 패치는 game.js 1줄. -->
+<title>Step Breaker: Royal Tower — Steam CENTERED_WINGS</title>
+<!-- 왕실 탑 테마 확정 (이종족 막내 왕자 + 장신 누님 보스 8+1). 엔진 DOM id와 palette.js 리사이즈는 불변, 스테이지 목표 층수는 src/themes/royal_tower/stages.js 데이터 주도. -->
 <style>
     @font-face {
       font-family: 'DazelDS15';
@@ -20,6 +20,12 @@
         U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935, U+2B05-2B07, U+2B1B-2B1C, U+2B50, U+2B55,
         U+3030, U+303D, U+3297, U+3299, U+FE0F, U+200D, U+1F000-1FAFF;
     }
+    /* TODO(font bundle): Pretendard / Black Han Sans / Galmuri11 로컬 woff2를
+       assets/fonts/에 넣으면 아래 슬롯을 활성화할 것. 그전까지는 시스템 폰트 폴백.
+    @font-face { font-family: 'Pretendard'; src: url('./assets/fonts/Pretendard.woff2') format('woff2'); font-display: swap; }
+    @font-face { font-family: 'Black Han Sans'; src: url('./assets/fonts/BlackHanSans.woff2') format('woff2'); font-display: swap; }
+    @font-face { font-family: 'Galmuri11'; src: url('./assets/fonts/Galmuri11.woff2') format('woff2'); font-display: swap; }
+    */
     button { font-family: inherit; }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
@@ -376,26 +382,66 @@
     }
 
 
-/* ===== STEAM CENTERED_WINGS shell (prototype only) ===== */
-html,body{width:100dvw;height:100dvh;background:#14101d;}
-body{display:flex;align-items:center;justify-content:center;}
+/* ===== STEAM CENTERED_WINGS shell — Royal Tower ===== */
+:root{
+  --royal-black:#14121D; --royal-panel:#1d192b;
+  --royal-ivory:#F6F1E7; --royal-gold:#E5B84B; --royal-crimson:#C92A42;
+  --beat-duration:0.46875s; /* 128 BPM; hud.js setBeatBpm() overrides per track */
+  --font-ui:"Pretendard","SUIT","Noto Sans SC",system-ui,sans-serif;
+  --font-display:"Black Han Sans","Pretendard",system-ui,sans-serif;
+  --font-pixel:"Galmuri11","SBEmoji12","DazelDS15",monospace;
+}
+html,body{width:100dvw;height:100dvh;background:#0a090f;}
+body{display:flex;align-items:center;justify-content:center;font-family:var(--font-ui);color:var(--royal-ivory);}
 .stage{position:relative;width:min(100dvw,calc(100dvh*16/9));aspect-ratio:16/9;max-height:100dvh;
-  container-type:inline-size;overflow:hidden;background:#1d1533;
+  container-type:inline-size;overflow:hidden;background:var(--royal-black);
+  border:3px solid var(--royal-gold);
   display:grid;grid-template-columns:656fr 608fr 656fr;}
-.wing-left{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 30% 20%,#5a2c4d 0%,#33204a 55%,#1d1533 100%);}
-.wing-left::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 45% at 50% 88%,rgba(255,138,61,.35),transparent 70%);pointer-events:none;}
-.boss-wrap{position:absolute;left:50%;bottom:-4%;width:88%;transform:translateX(-50%);z-index:2;}
-.boss-wrap svg{width:100%;display:block;filter:drop-shadow(0 1.2cqw 1.6cqw rgba(0,0,0,.45));}
-.nameplate{position:absolute;left:5%;top:5%;z-index:3;background:rgba(20,12,36,.72);border:1px solid rgba(255,170,90,.65);border-radius:.8cqw;padding:.7cqw 1.1cqw;}
-.nameplate .name{font-size:2.1cqw;font-weight:800;}
-.nameplate .title{font-size:1.05cqw;color:#ffcf9e;margin-top:.15cqw;}
-.placeholder-tag{display:inline-block;margin-top:.4cqw;font-size:.8cqw;color:#8ff5e2;border:1px dashed #57e6cc;border-radius:999px;padding:.15cqw .6cqw;}
-.taunt{position:absolute;right:4%;top:16%;z-index:3;max-width:52%;background:#fff7ec;color:#3a2410;font-size:1.25cqw;font-weight:700;line-height:1.35;padding:.8cqw 1cqw;border-radius:1cqw;}
-.clues{position:absolute;left:5%;bottom:5%;z-index:3;display:flex;gap:.5cqw;flex-wrap:wrap;}
-.clue{background:rgba(20,12,36,.72);border:1px solid rgba(255,207,158,.5);color:#ffcf9e;font-size:1cqw;padding:.45cqw .8cqw;border-radius:999px;}
-.clue.got{background:#ff8a3d;color:#241203;font-weight:800;border-color:#ff8a3d;}
-/* central playfield: existing game DOM ids live here */
-.workspace{width:100%;height:100%;min-height:0;display:block;background:#0B0B14;overflow:hidden;box-shadow:0 0 0 2px rgba(255,255,255,.08),0 0 4cqw rgba(0,0,0,.6);z-index:4;}
+/* BGM beat bounce (Helltaker-style), synced via --beat-duration */
+.bpm-bounce{transform-origin:bottom center;animation:beatBounce var(--beat-duration) steps(2,end) infinite;}
+@keyframes beatBounce{0%,100%{transform:translateY(0) scaleY(1)}50%{transform:translateY(.35cqw) scaleY(.975)}}
+.art-missing{display:none !important;}
+
+/* --- left wing: stage HUD + small prince portrait (bottom) --- */
+.wing-left{position:relative;overflow:hidden;display:flex;flex-direction:column;padding:4% 6% 0;
+  background:radial-gradient(120% 90% at 30% 15%,rgba(201,42,66,.28) 0%,transparent 55%),
+             radial-gradient(90% 70% at 50% 100%,rgba(229,184,75,.16) 0%,transparent 60%),
+             var(--royal-black);}
+.hud-card{background:var(--royal-panel);border:3px solid var(--royal-gold);box-shadow:4px 4px 0 #000;
+  padding:.7cqw 1cqw;margin-bottom:.8cqw;position:relative;z-index:3;}
+.stage-badge{display:flex;align-items:baseline;gap:.8cqw;}
+.badge-floor{font-family:var(--font-pixel);font-size:2cqw;color:var(--royal-gold);}
+.badge-zone{font-weight:800;font-size:1.25cqw;}
+.stat-row{display:flex;justify-content:space-between;align-items:center;font-size:1.1cqw;}
+.stat-value{font-family:var(--font-pixel);color:var(--royal-gold);font-size:1.3cqw;}
+.tower{display:flex;flex-direction:column;gap:.32cqw;margin-bottom:.8cqw;position:relative;z-index:3;}
+.tower .row{display:flex;align-items:center;gap:.6cqw;font-size:.95cqw;padding:.32cqw .6cqw;
+  background:rgba(246,241,231,.05);color:#9a92b8;border:1px solid transparent;}
+.tower .row .dot{width:1.3cqw;height:1.3cqw;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+  font-size:.8cqw;font-weight:900;background:#372b56;color:#cfc2f2;}
+.tower .row .row-code{font-family:var(--font-pixel);color:var(--royal-gold);}
+.tower .row .row-zone{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tower .row .row-target{font-family:var(--font-pixel);}
+.tower .row.now{background:rgba(201,42,66,.22);color:var(--royal-ivory);border-color:var(--royal-crimson);}
+.tower .row.now .dot{background:var(--royal-crimson);color:var(--royal-ivory);}
+.tower .row.done{color:#6f6591;}
+.tower .row.done .dot{background:var(--royal-gold);color:var(--royal-black);}
+.prince-wrap{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative;z-index:2;min-height:0;}
+#princePortrait{max-height:82%;max-width:82%;object-fit:contain;filter:drop-shadow(6px 6px 0 #000);} /* wing 대비 ~45% 높이 (HUD/탑 목록 제외 영역) */
+.char-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  border:2px dashed rgba(229,184,75,.55);background:rgba(29,25,43,.65);color:#9a92b8;text-align:center;}
+.prince-placeholder{width:62%;aspect-ratio:3/4;max-height:82%;padding-bottom:1cqw;}
+.char-placeholder .silhouette{line-height:1;filter:grayscale(1) brightness(.55);}
+.prince-placeholder .silhouette{font-size:9cqw;}
+.char-placeholder .ph-label{font-size:.85cqw;margin-top:.5cqw;padding:0 .6cqw;}
+.char-tag{margin:.6cqw 0 1cqw;padding:.3cqw 1cqw;background:var(--royal-crimson);border:2px solid var(--royal-ivory);
+  font-weight:800;font-size:1cqw;box-shadow:3px 3px 0 #000;white-space:nowrap;}
+.clues{position:absolute;left:6%;bottom:2%;z-index:3;display:flex;gap:.5cqw;flex-wrap:wrap;max-width:55%;}
+.clue{background:rgba(20,18,29,.8);border:1px solid rgba(229,184,75,.6);color:var(--royal-gold);font-size:.9cqw;padding:.35cqw .7cqw;border-radius:999px;}
+.clue.got{background:var(--royal-gold);color:var(--royal-black);font-weight:800;border-color:var(--royal-gold);}
+
+/* --- central playfield: existing game DOM ids live here (unchanged) --- */
+.workspace{width:100%;height:100%;min-height:0;display:block;background:#0B0B14;overflow:hidden;box-shadow:0 0 0 2px rgba(229,184,75,.35),0 0 4cqw rgba(0,0,0,.6);z-index:4;}
 .cabinet{width:100%;height:100%;}
 .viewport-wrap{width:100%;height:100%;}
 #controlsRow{display:none !important;} /* touch controls replaced by keyboard + right-wing hints */
@@ -408,20 +454,35 @@ body{display:flex;align-items:center;justify-content:center;}
 .btn-start{font-size:1.6cqw;padding:1.1cqw}
 .hint-small{font-size:.9cqw}
 .shop-overlay{padding:1.4cqw}
-.wing-right{position:relative;overflow:hidden;padding:5% 7%;background:linear-gradient(200deg,#241a44 0%,#1d1533 60%,#150f28 100%);}
-.wing-right h3{font-size:1.15cqw;color:#b9aed6;letter-spacing:.14em;margin-bottom:1cqw;}
-.tower{display:flex;flex-direction:column-reverse;gap:.55cqw;margin-bottom:1.6cqw;}
-.tower .row{display:flex;align-items:center;gap:.8cqw;font-size:1.15cqw;padding:.55cqw .8cqw;border-radius:.6cqw;background:rgba(255,255,255,.05);color:#8f81b8;}
-.tower .row .dot{width:1.5cqw;height:1.5cqw;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:.95cqw;font-weight:900;background:#372b56;color:#cfc2f2;}
-.tower .row.now{background:rgba(255,138,61,.18);color:#fff;outline:1px solid rgba(255,138,61,.7);}
-.tower .row.now .dot{background:#ff8a3d;color:#241203;}
-.companions{display:flex;gap:.6cqw;margin-top:1cqw;}
-.comp{width:4.2cqw;height:4.2cqw;border-radius:.8cqw;display:flex;align-items:center;justify-content:center;font-size:1.5cqw;font-weight:900;background:rgba(255,255,255,.07);color:#5f518c;border:1px dashed rgba(255,255,255,.18);}
-.wing-note{font-size:.9cqw;color:#9c8fc4;line-height:1.6;margin-top:.8cqw;}
-.controls-hint{position:absolute;left:7%;right:7%;bottom:12%;font-size:1.05cqw;color:#9c8fc4;line-height:1.9;}
-.controls-hint b{color:#f3eefc;background:#372b56;border-radius:.35cqw;padding:.05cqw .5cqw;}
-.wing-utils{position:absolute;left:7%;right:7%;bottom:4%;display:flex;gap:.5cqw;}
-.wing-utils .util-btn{flex:1;font-size:.85cqw;padding:.5cqw .3cqw;text-align:center;}
+
+/* --- right wing: tall boss standing (full height) + overlays --- */
+.wing-right{position:relative;overflow:hidden;
+  background:radial-gradient(110% 85% at 75% 30%,rgba(201,42,66,.3) 0%,transparent 55%),
+             radial-gradient(80% 60% at 50% 100%,rgba(229,184,75,.14) 0%,transparent 60%),
+             var(--royal-black);}
+.boss-header{position:absolute;right:6%;top:4%;z-index:3;text-align:right;}
+.boss-role{display:inline-block;padding:.25cqw .8cqw;background:var(--royal-black);border:2px solid var(--royal-crimson);
+  color:var(--royal-gold);font-size:1cqw;font-weight:700;}
+.boss-name{margin-top:.3cqw;font-family:var(--font-display);font-size:3cqw;letter-spacing:.04em;text-shadow:4px 4px 0 #000;}
+.boss-wrap{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;z-index:2;}
+#bossStanding{height:95%;max-width:96%;object-fit:contain;object-position:bottom center;filter:drop-shadow(-8px 6px 0 #000);}
+.boss-placeholder{width:72%;height:95%;padding-bottom:1.2cqw;}
+.boss-placeholder .silhouette{font-size:17cqw;}
+.boss-wrap[data-expr="angry"] .silhouette{filter:grayscale(1) brightness(.5) sepia(1) hue-rotate(-45deg) saturate(3);}
+.boss-wrap[data-expr="love"] .silhouette{filter:grayscale(1) brightness(.65) sepia(1) hue-rotate(300deg) saturate(2);}
+.wing-panel{position:absolute;left:6%;z-index:3;background:rgba(20,18,29,.82);border:2px solid rgba(229,184,75,.5);
+  padding:.6cqw .8cqw;}
+.companions-panel{bottom:21%;}
+.companions-panel h3{font-size:.95cqw;color:#b9aed6;letter-spacing:.12em;margin-bottom:.5cqw;}
+.companions{display:flex;gap:.4cqw;flex-wrap:wrap;max-width:16cqw;}
+.comp{width:2.7cqw;height:2.7cqw;border-radius:.6cqw;display:flex;align-items:center;justify-content:center;
+  font-size:1.1cqw;font-weight:900;background:rgba(246,241,231,.07);color:#5f518c;border:1px dashed rgba(246,241,231,.2);}
+.controls-hint{bottom:9.5%;font-size:.95cqw;color:#b9aed6;line-height:1.85;}
+.controls-hint b{color:var(--royal-ivory);background:#372b56;border-radius:.35cqw;padding:.05cqw .5cqw;}
+.wing-utils{position:absolute;left:6%;right:6%;bottom:3%;z-index:3;display:flex;gap:.5cqw;}
+.wing-utils .util-btn{flex:1;font-size:.85cqw;padding:.5cqw .3cqw;text-align:center;
+  background:var(--royal-panel);color:var(--royal-ivory);border:2px solid rgba(229,184,75,.55);}
+.wing-utils .util-btn:hover{border-color:var(--royal-gold);color:#fff;}
 .steam-hidden{display:none !important;} /* top bar + dev/balance panel: ids kept for game.js, not shown */
 
 </style>
@@ -430,71 +491,29 @@ body{display:flex;align-items:center;justify-content:center;}
 <body>
 <div id="safeAreaProbe" class="safe-area-probe" aria-hidden="true"></div>
 <div class="stage" id="stage">
-  <!-- 좌측 윙 (DOM): 보스 플레이스홀더 / 이름 / 단서 -->
-  <section class="wing-left" aria-label="보스 윙 (플레이스홀더)">
-    <div class="nameplate">
-      <div class="name">미호</div>
-      <div class="title">1단계 보스 · 구미호 메이드 (가안)</div>
-      <span class="placeholder-tag">테마 미확정 · 플레이스홀더</span>
+  <!-- 좌측 윙 (DOM): 스테이지 HUD + 막내 왕자 초상화 -->
+  <section class="wing-left" aria-label="스테이지 HUD와 왕자 윙">
+    <div class="hud-card stage-badge">
+      <span class="badge-floor" id="hudStageCode">1F</span>
+      <span class="badge-zone" id="hudZoneName">성문 · 객실</span>
     </div>
-    <div class="taunt">어머, 또 올라왔네? 꼬리 잡으면 안 돼~</div>
-    <div class="boss-wrap" aria-label="보스 스탠딩 일러스트 자리 (플레이스홀더)"><svg viewBox="0 0 400 520" role="img">
-          <!-- 꼬리 9개 (뒤) -->
-          <g fill="#f2762e" opacity=".92">
-            <ellipse cx="52" cy="430" rx="34" ry="110" transform="rotate(-38 52 430)"/>
-            <ellipse cx="96" cy="455" rx="34" ry="120" transform="rotate(-20 96 455)"/>
-            <ellipse cx="150" cy="468" rx="34" ry="125" transform="rotate(-7 150 468)"/>
-            <ellipse cx="250" cy="468" rx="34" ry="125" transform="rotate(7 250 468)"/>
-            <ellipse cx="304" cy="455" rx="34" ry="120" transform="rotate(20 304 455)"/>
-            <ellipse cx="348" cy="430" rx="34" ry="110" transform="rotate(38 348 430)"/>
-          </g>
-          <g fill="#ffe9d2">
-            <ellipse cx="30" cy="352" rx="20" ry="42" transform="rotate(-38 30 352)"/>
-            <ellipse cx="370" cy="352" rx="20" ry="42" transform="rotate(38 370 352)"/>
-          </g>
-          <!-- 몸통 / 메이드복 -->
-          <path d="M140 520 L158 350 Q200 322 242 350 L260 520 Z" fill="#3b2a5e"/>
-          <path d="M168 520 L178 372 Q200 358 222 372 L232 520 Z" fill="#fff7ec"/>
-          <path d="M158 350 Q200 322 242 350 L236 384 Q200 362 164 384 Z" fill="#ff8a3d"/>
-          <circle cx="200" cy="392" r="13" fill="#ffd23d"/>
-          <!-- 머리 -->
-          <path d="M112 210 Q104 84 200 78 Q296 84 288 210 L300 330 Q268 300 262 240 L138 240 Q132 300 100 330 Z" fill="#f2762e"/>
-          <!-- 귀 -->
-          <path d="M126 108 L104 18 L176 66 Z" fill="#f2762e"/>
-          <path d="M274 108 L296 18 L224 66 Z" fill="#f2762e"/>
-          <path d="M128 92 L118 44 L156 68 Z" fill="#ffd9c2"/>
-          <path d="M272 92 L282 44 L244 68 Z" fill="#ffd9c2"/>
-          <!-- 얼굴 -->
-          <ellipse cx="200" cy="196" rx="72" ry="66" fill="#ffe3cf"/>
-          <path d="M128 188 Q132 112 200 108 Q268 112 272 188 Q240 146 214 168 Q200 132 178 164 Q150 142 128 188Z" fill="#f2762e"/>
-          <ellipse cx="150" cy="224" rx="15" ry="8" fill="#ffb59e" opacity=".85"/>
-          <ellipse cx="250" cy="224" rx="15" ry="8" fill="#ffb59e" opacity=".85"/>
-          <!-- 표정: 기본 -->
-          <g class="expr expr-normal">
-            <path d="M152 202 Q164 190 176 202" stroke="#3a2410" stroke-width="6" fill="none" stroke-linecap="round"/>
-            <path d="M224 202 Q236 190 248 202" stroke="#3a2410" stroke-width="6" fill="none" stroke-linecap="round"/>
-            <path d="M188 232 Q200 244 212 232" stroke="#c24b3f" stroke-width="6" fill="none" stroke-linecap="round"/>
-          </g>
-          <!-- 표정: 화남 -->
-          <g class="expr expr-angry" style="display:none">
-            <path d="M148 188 L180 200" stroke="#3a2410" stroke-width="7" stroke-linecap="round"/>
-            <path d="M252 188 L220 200" stroke="#3a2410" stroke-width="7" stroke-linecap="round"/>
-            <circle cx="164" cy="210" r="7" fill="#3a2410"/><circle cx="236" cy="210" r="7" fill="#3a2410"/>
-            <path d="M184 242 Q200 230 216 242" stroke="#c24b3f" stroke-width="6" fill="none" stroke-linecap="round"/>
-            <path d="M286 130 l10 18 M306 122 l-4 20 M268 122 l16 12" stroke="#ff3355" stroke-width="6" stroke-linecap="round"/>
-          </g>
-          <!-- 표정: 호감 -->
-          <g class="expr expr-love" style="display:none">
-            <path d="M164 214 c-14-16-34 2-18 18 l18 14 18-14 c16-16-4-34-18-18Z" fill="#ff4d6d"/>
-            <path d="M236 214 c-14-16-34 2-18 18 l18 14 18-14 c16-16-4-34-18-18Z" fill="#ff4d6d"/>
-            <ellipse cx="200" cy="238" rx="11" ry="8" fill="#c24b3f"/>
-          </g>
-</svg>
-</div>
+    <div class="hud-card">
+      <div class="stat-row">
+        <span id="hudFloorLabel">목표 층수</span>
+        <span class="stat-value"><strong id="hudFloor">0</strong> / <span id="hudTarget">35</span>F</span>
+      </div>
+    </div>
+    <div class="tower" id="towerList" aria-label="왕실 탑 진행도"></div>
+    <div class="prince-wrap">
+      <img id="princePortrait" class="bpm-bounce" src="./assets/steam_waifu/prince_smug.png" alt="이종족 막내 왕자">
+      <div id="princePlaceholder" class="char-placeholder prince-placeholder bpm-bounce art-missing" aria-label="왕자 초상화 자리 (플레이스홀더)">
+        <div class="silhouette">🤴</div>
+        <div class="ph-label">왕자 초상화<br>(아트 미납품)</div>
+      </div>
+      <div class="char-tag">막내 왕자 (20세 · 자칭)</div>
+    </div>
     <div class="clues">
-      <span class="clue got">단서 · 당고 꼬치</span>
-      <span class="clue">단서 · 방울</span>
-      <span class="clue">단서 · ???</span>
+      <span class="clue got">단서 · 따뜻한 우유</span>
     </div>
   </section>
 
@@ -602,20 +621,24 @@ body{display:flex;align-items:center;justify-content:center;}
     </section>
   </main>
 
-  <!-- 우측 윙 (DOM): 탑 진행도 / 동료 / 조작 힌트 -->
-  <aside class="wing-right" aria-label="진행도 윙 (플레이스홀더)">
-    <h3>탑 진행도 (가안)</h3>
-    <div class="tower">
-      <div class="row now"><span class="dot">1</span>1단계 · 1–100F</div>
-      <div class="row"><span class="dot">2</span>2단계 · 101–200F</div>
-      <div class="row"><span class="dot">3</span>3단계 · 201–300F</div>
-      <div class="row"><span class="dot">4</span>4단계 · 301–400F</div>
-      <div class="row"><span class="dot">5</span>5단계 · 최종 (가안)</div>
+  <!-- 우측 윙 (DOM): 장신 누님 보스 스탠딩 + 동료/조작 오버레이 -->
+  <aside class="wing-right" aria-label="보스 윙">
+    <div class="boss-header">
+      <span class="boss-role" id="bossRole">수습 메이드 · 토끼 수인</span>
+      <h2 class="boss-name" id="bossName">라비</h2>
     </div>
-    <h3>합류한 동료</h3>
-    <div class="companions"><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div></div>
-    <p class="wing-note">윙은 아직 게임 상태와 연동되지 않은 정적 플레이스홀더입니다. 대화·선택지 레이어는 우상단 버튼 또는 T 키로 열 수 있습니다 (가안).</p>
-    <div class="controls-hint">
+    <div class="boss-wrap" id="bossStandingWrap" data-expr="normal">
+      <img id="bossStanding" class="bpm-bounce" src="./assets/steam_waifu/boss_1f_idle.png" alt="스테이지 보스 스탠딩">
+      <div id="bossPlaceholder" class="char-placeholder boss-placeholder bpm-bounce art-missing" aria-label="보스 스탠딩 자리 (플레이스홀더)">
+        <div class="silhouette">🐰</div>
+        <div class="ph-label">보스 스탠딩 일러스트 (아트 미납품)</div>
+      </div>
+    </div>
+    <div class="wing-panel companions-panel">
+      <h3 id="companionsLabel">합류한 동료</h3>
+      <div class="companions"><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div></div>
+    </div>
+    <div class="wing-panel controls-hint">
       <b>←</b> <b>→</b> / <b>A</b> <b>D</b> 좌우 등반·공격<br>
       <b>Space</b> 번개 돌진 · <b>Enter</b> 시작/선택 · <b>P</b> 일시정지
     </div>
@@ -716,13 +739,20 @@ body{display:flex;align-items:center;justify-content:center;}
 
 </div>
 <script>window.__STEAM_CENTERED_WINGS__ = true;</script>
-<script type="module" src="./src/game.js"></script>
 <script type="module">
-  import { initSteamDialogue } from './src/steam/dialogue.js';
-  import stage1 from './src/themes/steam_waifu/dialogues.stage1.js';
-  // Locale: ?lang=zh-CN / ?lang=en (default ko). Theme/lines are still draft.
+  import { STAGE_TARGETS } from './src/themes/royal_tower/stages.js';
+  // Neutral stage targets for the engine (data-driven targetFloors; core
+  // stays theme-free). Must be set before game.js evaluates.
+  window.__STEAM_STAGE_TARGETS__ = STAGE_TARGETS;
+  await import('./src/game.js');
+  const { initSteamDialogue } = await import('./src/steam/dialogue.js');
+  const { initSteamHud } = await import('./src/steam/hud.js');
+  const { default: stage1 } = await import('./src/themes/royal_tower/dialogues.stage1.js');
+  // Locale: ?lang=zh-CN / ?lang=en (default ko).
   const lang = new URLSearchParams(location.search).get('lang');
-  initSteamDialogue({ stageData: stage1, locale: ['ko','zh-CN','en'].includes(lang) ? lang : 'ko' });
+  const locale = ['ko','zh-CN','en'].includes(lang) ? lang : 'ko';
+  initSteamHud({ locale, bpm: 128 });
+  initSteamDialogue({ stageData: stage1, locale });
 </script>
 </body>
 </html>

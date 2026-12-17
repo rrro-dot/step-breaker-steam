@@ -2,25 +2,28 @@
 //
 // Core stays theme-neutral: game code should only dispatch a neutral event,
 // e.g. window.dispatchEvent(new CustomEvent('steam:boss-cleared', {detail:{stage:1}}))
-// Theme names, lines and choices live in src/themes/steam_waifu/.
+// Theme names, lines and choices live in src/themes/royal_tower/.
 //
 // Until boss-clear wiring exists, the layer can be opened manually with the
 // on-screen button or the T key (dev trigger). Dialogue pauses the game via
 // the existing #btnPause control and resumes only if it paused it.
 
 const STRINGS = {
-  ko: { button: '💬 보스 대화 데모 (T)', hint: '클릭 / Enter 다음 · Esc 닫기 (테마·대사 가안)',
-        ask: '어떻게 할까?', hero: '주인공', stamp: '탈락!',
+  ko: { button: '💬 보스 대화 (T)', hint: '클릭 / Enter 다음 · Esc 닫기',
+        ask: '어떻게 할까?', hero: '막내 왕자', stamp: '탈락!',
         toast: (name) => `✨ CG 해금 · ${name} 동료 합류!`,
-        closeHint: '클릭 / Enter 닫고 등반 재개', retryHint: '오답! 클릭 / Enter 다시 도전' },
-  'zh-CN': { button: '💬 Boss对话演示 (T)', hint: '点击 / Enter 继续 · Esc 关闭（主题·台词为草案）',
-        ask: '怎么办？', hero: '主角', stamp: '出局！',
+        closeHint: '클릭 / Enter 닫고 등반 재개', retryHint: '오답! 클릭 / Enter — 튕겨 나간다!',
+        choiceHint: '↑↓ / W·S 선택 · Enter / Space 확정', wrongReason: '오답! 보스에게 튕겨 나갔다!' },
+  'zh-CN': { button: '💬 Boss对话 (T)', hint: '点击 / Enter 继续 · Esc 关闭',
+        ask: '怎么办？', hero: '小王子', stamp: '出局！',
         toast: (name) => `✨ CG解锁 · ${name} 加入队伍！`,
-        closeHint: '点击 / Enter 关闭并继续攀登', retryHint: '答错了！点击 / Enter 再试一次' },
-  en: { button: '💬 Boss dialogue demo (T)', hint: 'Click / Enter: next · Esc: close (theme/lines are draft)',
-        ask: 'What will you do?', hero: 'Hero', stamp: 'OUT!',
+        closeHint: '点击 / Enter 关闭并继续攀登', retryHint: '答错了！点击 / Enter —— 被弹飞！',
+        choiceHint: '↑↓ / W·S 选择 · Enter / Space 确认', wrongReason: '答错了！被Boss弹飞了！' },
+  en: { button: '💬 Boss dialogue (T)', hint: 'Click / Enter: next · Esc: close',
+        ask: 'What will you do?', hero: 'Youngest Prince', stamp: 'OUT!',
         toast: (name) => `✨ CG unlocked · ${name} joined!`,
-        closeHint: 'Click / Enter to close and keep climbing', retryHint: 'Wrong! Click / Enter to retry' },
+        closeHint: 'Click / Enter to close and keep climbing', retryHint: 'Wrong! Click / Enter — you get launched!',
+        choiceHint: '↑↓ / W·S: select · Enter / Space: confirm', wrongReason: 'Wrong answer! Launched by the boss!' },
 };
 
 export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0 } = {}) {
@@ -56,12 +59,15 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0 
   stamp.textContent = S.stamp;
   toast.textContent = S.toast(bossName);
 
-  let idx = 0, phase = 'lines', wePaused = false, lastCorrect = false;
+  let idx = 0, phase = 'lines', wePaused = false, lastCorrect = false, selectedIdx = 0;
 
   function setExpr(expr) {
-    document.querySelectorAll('.expr').forEach((g) => { g.style.display = 'none'; });
-    const el = document.querySelector(`.expr-${expr || 'normal'}`);
-    if (el) el.style.display = '';
+    // Wing character art/placeholder reacts via data-expr (CSS in steam.html).
+    const wrap = document.getElementById('bossStandingWrap');
+    if (wrap) wrap.dataset.expr = expr || 'normal';
+  }
+  function updateChoiceHighlight() {
+    [0, 1].forEach((i) => $(`dlgChoice${i}`).classList.toggle('selected', i === selectedIdx));
   }
   function showLine(line) {
     nameEl.textContent = line.speaker === 'hero' ? S.hero : bossName;
@@ -99,7 +105,10 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0 
     phase = 'choices';
     nameEl.textContent = bossName;
     textEl.textContent = S.ask;
+    hint.textContent = S.choiceHint;
     stageData.choices.forEach((c, i) => { $(`dlgChoice${i}`).textContent = `${i + 1}. ${pick(c)}`; });
+    selectedIdx = 0;
+    updateChoiceHighlight();
     choicesEl.classList.add('open');
   }
   function choose(i) {
@@ -114,7 +123,7 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0 
       const comp = document.querySelectorAll('.comp')[companionSlot];
       if (comp) {
         comp.textContent = bossName.slice(0, 1);
-        comp.style.background = '#ff8a3d'; comp.style.color = '#241203'; comp.style.borderStyle = 'solid';
+        comp.style.background = '#E5B84B'; comp.style.color = '#14121D'; comp.style.borderStyle = 'solid';
       }
       hint.textContent = S.closeHint;
     } else {
@@ -125,13 +134,26 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0 
   }
   function advance() {
     if (phase === 'lines') next();
-    else if (phase === 'result') { if (lastCorrect) close(); else open(); }
+    else if (phase === 'choices') choose(selectedIdx);
+    else if (phase === 'result') {
+      if (lastCorrect) { close(); return; }
+      // Wrong answer: close (resumes the game), then hand off to the engine's
+      // existing comic knockback death via a neutral event (see game.js).
+      close();
+      window.dispatchEvent(new CustomEvent('steam:wrong-choice',
+        { detail: { bossId: stageData.bossId, reason: S.wrongReason } }));
+    }
   }
 
   btn.addEventListener('click', (e) => { e.stopPropagation(); open(); });
   ov.addEventListener('click', advance);
-  [0, 1].forEach((i) => $(`dlgChoice${i}`).addEventListener('click',
-    (e) => { e.stopPropagation(); choose(i); }));
+  [0, 1].forEach((i) => {
+    const el = $(`dlgChoice${i}`);
+    el.addEventListener('click', (e) => { e.stopPropagation(); choose(i); });
+    el.addEventListener('mouseenter', () => {
+      if (phase === 'choices') { selectedIdx = i; updateChoiceHighlight(); }
+    });
+  });
   document.addEventListener('keydown', (e) => {
     if (!ov.classList.contains('open')) {
       if (e.key === 't' || e.key === 'T') { e.preventDefault(); open(); }
@@ -139,6 +161,11 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0 
     }
     e.preventDefault(); e.stopPropagation();
     if (e.key === 'Escape') close();
+    else if (phase === 'choices' && (e.key === 'ArrowUp' || e.key === 'ArrowDown'
+        || e.key === 'w' || e.key === 'W' || e.key === 's' || e.key === 'S')) {
+      selectedIdx = selectedIdx === 0 ? 1 : 0; // two choices: any move toggles
+      updateChoiceHighlight();
+    }
     else if (phase === 'choices' && (e.key === '1' || e.key === '2')) choose(Number(e.key) - 1);
     else if (e.key === 'Enter' || e.key === ' ') advance();
   }, true);
