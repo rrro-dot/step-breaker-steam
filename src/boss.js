@@ -1,0 +1,1887 @@
+// boss.js — 독립 2버튼 보스 스테이지 로직 & 보스 아레나 렌더러 (한국 설화 4종 · 32색 단청 팔레트)
+import { H, PAL, VIEW, W, ctx, rect } from './palette.js';
+import {
+  BOSS_CUTIN_DUR,
+  BOSS_INTERVAL,
+  BOMB_LORD_CFG,
+  BOSS_CYCLE,
+  GOLD_TOAD_CFG,
+  IRON_GIANT_CFG,
+  SANGUN_CFG,
+  VIEWPORT_CFG,
+  getBossLoopForFloor,
+  getGoldMult,
+} from './balance.js';
+import { SFX, ensureAudio } from './audio.js';
+import { Lighting, bakeProceduralSprite, drawLitSprite } from './lighting.js';
+import { BulletImpactFX, CritHitFX, LightningDashFX, PixelFX, drawBannerAndBorder, drawRaymanHero, drawWithPose } from './pixelfx.js';
+import { S, Sprites, clearPendingDir, drawFeverFrame, drawShieldShards, drawSpriteFrame, flashBorder, gameOverOverlay, notifyShieldBroken, openShop, shopOverlay, showBanner, startGame, startOverlay, updatePanel, requestInterpSnap } from './game.js';
+
+function getBossLayout() {
+  const isPC = VIEW.isPC;
+  const hudTop = VIEW.hudTop || 0;
+  const hudH = isPC ? 54 : 72;
+  const hudBottom = hudTop + hudH + 2;
+  const floorY = isPC
+    ? Math.round(H * 0.80) // PC 480×360: 하단 ~20% 지점 고정 (상단 보스 공간 확보)
+    : Math.round(H * (1 - VIEWPORT_CFG.playerBottomRatio)); // 모바일: 화면 하단에서 ~27% 지점
+  const heroY = floorY - 1;
+  const arenaSpan = Math.max(180, floorY - hudBottom);
+  const bossY = Math.round(hudBottom + arenaSpan * (isPC ? 0.45 : 0.42));
+  const zoneY = floorY - (isPC ? 32 : 46);
+  const spawnY = bossY + (isPC ? 6 : 12);
+  const faceY = bossY - (isPC ? 16 : 24);
+  const bannerY = hudBottom + (isPC ? 6 : 24);
+  const cutinH = isPC ? 88 : 112;
+  const cutinY = Math.round(hudBottom + arenaSpan * 0.44 - cutinH / 2);
+  const speedScale = Math.max(0.55, (zoneY - spawnY) / 143); // PC/모바일 높이 변화에도 불구슬 반응 시간 일정 유지
+  const heroScale = 1; // 1:1 도트 밀도
+  const bossSize = isPC ? 116 : 136;
+  const lightScale = isPC ? 1.15 : 1.28;
+  return {
+    isPC, hudTop, hudH, hudBottom, floorY, heroY, bossY, zoneY, spawnY, faceY,
+    bannerY, cutinH, cutinY, speedScale, heroScale, bossSize, lightScale,
+  };
+}
+
+function resolveBossSpriteSlot(bossType) {
+  const sheet = Sprites.sheets.boss;
+  if (!sheet || !sheet.loaded) return -1;
+  const total = (sheet.cols || 1) * (sheet.rows || 1);
+  if (bossType === 'gold_toad') return -1; // 금두꺼비는 전용 시트(boss_toad) 사용
+  if (total === 1) return bossType === 'bomb_lord' ? 0 : -1;
+  if (bossType === 'iron_giant') return 0;
+  if (bossType === 'slime_king') return 1;
+  return 2;
+}
+
+let boss = {
+  type: 'iron_giant', loop: 0, name: '', introSub: '', hp: 28, maxHp: 28, timeLeft: 11, maxTime: 11,
+  introTimer: 0, outroTimer: 0, outroResult: null, dropY: -180,
+  hitCount: 0, lastInputDir: 0, stunTimer: 0, whiteFlash: 0, hurtShake: 0, lightningBoltTimer: 0,
+  // 도깨비 대왕 (iron_giant) 불방망이 방어 상태
+  guardSide: 0, guardTimer: 0, guardWarnSide: 0, guardWarnTimer: 0, guardCooldown: 2.6, armorStage: 0,
+  guardFlipPending: false, guardFlipWarnTimer: 0, guardFlipped: false,
+  // 산군 호랑이 (slime_king) 패링·템포 상태
+  phase: 'PARRY', attackDir: -1, telegraphTimer: 0, telegraphMax: 0.85, attackPauseTimer: 0.5,
+  parryCount: 0, groggyTimer: 0, strikeTempo: 'normal', loop2VariantUsed: false, parryFlashTimer: 0,
+  // 이무기 (bomb_lord) 여의주 불구슬 킥백 상태
+  bombs: [], enraged: false, throwCooldown: 0.25, queuedThrow: null,
+  kickStreak: 0, throwAnimDir: 0, throwAnimTimer: 0, lastThrowLane: 0, doubleToggle: true,
+  zoneFlashL: 0, zoneFlashR: 0,
+  // 금두꺼비 (gold_toad) 항아리 방어 상태
+  jarPhase: 'IDLE', jarTimer: 0, jarCooldown: 2.4, jarBlockFlash: 0, jarReraised: false, jarShortWarn: false,
+  toadHurt: 0, toadHurtFrame: 1,
+  engagedGateFloor: 0,
+};
+
+// 금두꺼비 시트 칸 (tools/build_toad_boss.py LAYOUT과 일치)
+const TOAD_FRAME = {
+  idle: 0, flinch: 1, wince: 2, blown: 3, dizzy: 4,
+  jarRaise: 5, jarHold: 6, jarBlock: 7, jarStrain: 8,
+  ko: [9, 10, 11, 12], roar: 13,
+};
+
+function rollJarCooldown(loop = boss.loop) {
+  const min = loop >= 1 ? GOLD_TOAD_CFG.loop2CooldownMin : GOLD_TOAD_CFG.jarCooldownMin;
+  const max = loop >= 1 ? GOLD_TOAD_CFG.loop2CooldownMax : GOLD_TOAD_CFG.jarCooldownMax;
+  return min + Math.random() * (max - min);
+}
+
+function rollGuardCooldown(loop = boss.loop) {
+  const min = loop >= 1 ? IRON_GIANT_CFG.loop2CooldownMin : IRON_GIANT_CFG.guardCooldownMin;
+  const max = loop >= 1 ? IRON_GIANT_CFG.loop2CooldownMax : IRON_GIANT_CFG.guardCooldownMax;
+  return min + Math.random() * (max - min);
+}
+
+function getSangunTempoTiming(tempo) {
+  if (tempo === 'fast') {
+    return { pause: SANGUN_CFG.loop2FastPause, telegraph: SANGUN_CFG.loop2FastTelegraph };
+  }
+  if (tempo === 'delay') {
+    return { pause: SANGUN_CFG.loop2DelayPause, telegraph: SANGUN_CFG.loop2DelayTelegraph };
+  }
+  if (boss.loop >= 1) {
+    return { pause: SANGUN_CFG.loop2NormalPause, telegraph: SANGUN_CFG.loop2NormalTelegraph };
+  }
+  return { pause: SANGUN_CFG.pauseDur, telegraph: SANGUN_CFG.telegraphDur };
+}
+
+function queueNextSangunStrike(afterMiss = false) {
+  if (boss.loop < 1) {
+    boss.strikeTempo = 'normal';
+    boss.telegraphMax = SANGUN_CFG.telegraphDur;
+    boss.attackPauseTimer = afterMiss ? 0.55 : SANGUN_CFG.pauseDur;
+    return;
+  }
+  // 2바퀴(700F+): 3회 패링 세트 안에 빠른 연타(fast) 또는 엇박(delay)을 최소 1회 자연스럽게 혼합
+  let nextTempo = 'normal';
+  if (!boss.loop2VariantUsed && boss.parryCount >= 1) {
+    nextTempo = Math.random() < 0.5 ? 'fast' : 'delay';
+    boss.loop2VariantUsed = true;
+  } else {
+    const r = Math.random();
+    if (r < 0.36) { nextTempo = 'fast'; boss.loop2VariantUsed = true; }
+    else if (r < 0.68) { nextTempo = 'delay'; boss.loop2VariantUsed = true; }
+  }
+  const t = getSangunTempoTiming(nextTempo);
+  boss.strikeTempo = nextTempo;
+  boss.telegraphMax = t.telegraph;
+  boss.attackPauseTimer = afterMiss ? Math.max(t.pause, 0.46) : t.pause;
+}
+
+function getImugiOrbSpeed(L) {
+  const mult = boss.loop >= 1
+    ? BOMB_LORD_CFG.loop2SpeedMult
+    : (boss.enraged ? BOMB_LORD_CFG.enrageSpeedMult : 1.0);
+  return BOMB_LORD_CFG.bombSpeed * L.speedScale * mult;
+}
+
+function getBombZoneHalf() {
+  const mult = S.feverTimer > 0 ? BOMB_LORD_CFG.feverZoneMult : 1.0;
+  return {
+    goodHalf: Math.round(BOMB_LORD_CFG.goodHalf * mult),
+    perfectHalf: Math.round(BOMB_LORD_CFG.perfectHalf * mult),
+  };
+}
+
+// =====================================================================
+// 11. INDEPENDENT 2-BUTTON BOSS STAGE (도깨비 대왕 / 산군 호랑이 / 이무기)
+// =====================================================================
+function startBossStage(bossType, loopOverride = null) {
+  ensureAudio();
+  clearPendingDir();
+  if (S.state === 'START' || S.state === 'GAMEOVER') startGame();
+  startOverlay.classList.add('hidden');
+  shopOverlay.classList.add('hidden');
+  gameOverOverlay.classList.add('hidden');
+
+  const computedLoop = getBossLoopForFloor(S.floor);
+  const bossLoop = typeof loopOverride === 'number' && loopOverride >= 0 ? loopOverride : computedLoop;
+  const baseTier = Math.max(1, Math.floor(S.floor / BOSS_INTERVAL)); // n번째 보스 = n단계 (테스트 버튼은 1단계)
+  const cycleIdx = Math.max(0, BOSS_CYCLE.indexOf(bossType));
+  const tier = typeof loopOverride === 'number' && loopOverride > 0
+    ? Math.max(baseTier, loopOverride * BOSS_CYCLE.length + cycleIdx + 1)
+    : baseTier;
+  // 기존 3종 체력 곡선 유지: 금두꺼비가 앞에 끼면서 한 칸씩 밀린 단계를 되돌림 (도깨비 1·호랑이 2·이무기 3단계 …)
+  const hpTier = Math.max(1, tier - Math.floor((tier - 1) / BOSS_CYCLE.length) - 1);
+  const isGiant = bossType === 'iron_giant';
+  const isBomb = bossType === 'bomb_lord';
+  const isToad = bossType === 'gold_toad';
+
+  boss.type = bossType;
+  boss.loop = bossLoop;
+  if (isToad) {
+    boss.name = bossLoop >= 1 ? `욕심쟁이 금두꺼비 [${bossLoop + 1}바퀴]` : '금두꺼비 GOLD TOAD';
+    boss.introSub = bossLoop >= 1
+      ? '항아리 기습 재방어 주의 · ◀▶ 번갈아 연타!'
+      : '◀▶ 번갈아 연타! 항아리 들면 손 멈춤!';
+    boss.maxHp = GOLD_TOAD_CFG.baseHp + bossLoop * GOLD_TOAD_CFG.hpPerLoop;
+    boss.maxTime = GOLD_TOAD_CFG.maxTime;
+  } else if (isGiant) {
+    boss.name = bossLoop >= 1 ? `도깨비 대왕 [${bossLoop + 1}바퀴]` : '도깨비 대왕 DOKKAEBI KING';
+    boss.introSub = bossLoop >= 1
+      ? '불방망이 고속 전환 주의 · 열린 약점 난타!'
+      : '불방망이 방어 회피 · 열린 약점 난타!';
+    boss.maxHp = 28 + (hpTier - 1) * 10;
+    boss.maxTime = 11.0;
+  } else if (isBomb) {
+    boss.name = bossLoop >= 1 ? `폭주 이무기 [${bossLoop + 1}바퀴]` : '이무기 IMUGI';
+    boss.introSub = bossLoop >= 1
+      ? '개전 즉시 분노! 고속 여의주 불구슬 킥백!'
+      : '타겟 존 ◀ / ▶ 여의주 불구슬 킥백 반사!';
+    boss.maxHp = BOMB_LORD_CFG.baseHp + (hpTier - 1) * BOMB_LORD_CFG.hpPerTier;
+    boss.maxTime = BOMB_LORD_CFG.maxTime;
+  } else {
+    boss.name = bossLoop >= 1 ? `산군 호랑이 [${bossLoop + 1}바퀴]` : '산군 호랑이 SANGUN TIGER';
+    boss.introSub = bossLoop >= 1
+      ? '기습·엇박 발톱 3회 패링 → 그로기 극딜!'
+      : '호랑이 발톱 3회 패링 → 그로기 극딜!';
+    boss.maxHp = 24 + (hpTier - 1) * 8;
+    boss.maxTime = 14.0;
+  }
+  boss.hp = boss.maxHp;
+  boss.timeLeft = boss.maxTime;
+  boss.introTimer = BOSS_CUTIN_DUR; boss.outroTimer = 0; boss.outroResult = null; boss.dropY = -160;
+  boss.hitCount = 0; boss.lastInputDir = 0; boss.stunTimer = 0; boss.whiteFlash = 0; boss.hurtShake = 0; boss.lightningBoltTimer = 0;
+  boss.guardSide = 0; boss.guardTimer = 0; boss.guardWarnSide = 0; boss.guardWarnTimer = 0;
+  boss.guardCooldown = rollGuardCooldown(bossLoop); boss.armorStage = 0;
+  boss.guardFlipPending = false; boss.guardFlipWarnTimer = 0; boss.guardFlipped = false;
+  boss.phase = 'PARRY'; boss.attackDir = Math.random() < 0.5 ? -1 : 1;
+  boss.telegraphTimer = 0; boss.telegraphMax = SANGUN_CFG.telegraphDur; boss.attackPauseTimer = 0.5;
+  boss.parryCount = 0; boss.groggyTimer = 0; boss.strikeTempo = 'normal'; boss.loop2VariantUsed = false; boss.parryFlashTimer = 0;
+  boss.bombs = [];
+  // 2바퀴(800F+) 이무기는 전투 시작부터 분노 상태로 돌입
+  boss.enraged = isBomb && bossLoop >= 1;
+  boss.throwCooldown = boss.enraged ? 0.18 : 0.25;
+  boss.queuedThrow = null;
+  boss.kickStreak = 0; boss.throwAnimDir = 0; boss.throwAnimTimer = 0; boss.lastThrowLane = 0;
+  boss.doubleToggle = true; boss.zoneFlashL = 0; boss.zoneFlashR = 0;
+  boss.jarPhase = 'IDLE'; boss.jarTimer = 0; boss.jarCooldown = GOLD_TOAD_CFG.firstJarDelay;
+  boss.jarBlockFlash = 0; boss.jarReraised = false; boss.jarShortWarn = false;
+  boss.toadHurt = 0; boss.toadHurtFrame = TOAD_FRAME.flinch;
+  boss.engagedGateFloor = S.floor;
+  resetBossMotion();
+
+  S.autoMove.remaining = 0; S.crumbleTimer = 0; S.crackedTimer = 0; S.hitStopTimer = 0; S.banner.timer = 0; PixelFX.clear(); Lighting.clearFlashes();
+  S.state = 'BOSS_INTRO';
+  requestInterpSnap(); // 보스 진입
+  SFX.bossWarn();
+  flashBorder(PAL.redMid, BOSS_CUTIN_DUR);
+  updatePanel();
+}
+
+function checkBombLordEnrage() {
+  if (boss.type !== 'bomb_lord' || boss.enraged || boss.hp <= 0) return;
+  if (boss.hp <= boss.maxHp * BOMB_LORD_CFG.enrageHpRatio) {
+    boss.enraged = true;
+    boss.doubleToggle = true;
+    const L = getBossLayout();
+    const enragedSpeed = getImugiOrbSpeed(L);
+    boss.bombs.forEach((b) => { if (b.state === 'incoming') b.vy = enragedSpeed; });
+    SFX.bossWarn();
+    flashBorder(PAL.redBright, 0.35);
+    S.cam.shake = 7;
+    showBanner('🔥 이무기 분노!', '여의주 불구슬 가속 · 좌-우 2연속 투척!', PAL.redMid, PAL.flash, 1.15);
+  }
+}
+
+function enterSangunGroggy() {
+  const L = getBossLayout();
+  boss.phase = 'GROGGY';
+  boss.groggyTimer = SANGUN_CFG.groggyDur;
+  boss.parryCount = 0;
+  boss.loop2VariantUsed = false;
+  boss.strikeTempo = 'normal';
+  SFX.fever();
+  PixelFX.ring(W / 2, L.bossY - 12, 52, [PAL.goldBright, PAL.blueBright]);
+  PixelFX.burst(W / 2, L.bossY - 20, 18, [PAL.goldBright, PAL.flash, PAL.blueBright], -2.0);
+  showBanner('💫 산군 그로기!! 양쪽 광속 연타!', `${SANGUN_CFG.groggyDur.toFixed(1)}초간 극딜 찬스!`, PAL.goldMid, PAL.ink, 1.2);
+}
+
+
+// =====================================================================
+// BOSS MOTION — 보스가 정지 그림처럼 보이지 않게: 상태·틱 타이머로 목표 자세를 정하고
+// 지수 감쇠(부드럽게 따라감) + 스프링(피격 반동)으로 매 로직 틱(60Hz) 갱신 → 뚝뚝 끊기지 않음.
+// 그리기는 pixelfx.drawWithPose (save/translate/rotate/scale/restore)만 사용.
+// =====================================================================
+const BOSS_MOTION_CFG = {
+  // 피격 반동 스프링: k(강성) · c(감쇠) · kick(밀려나는 속도 px/s) · twist(회전 충격 rad/s)
+  iron_giant: { k: 70, c: 9, kick: 150, twist: 0.9, follow: 9 },   // 묵직한 넉백 (느리게 밀렸다 천천히 복귀)
+  slime_king: { k: 330, c: 26, kick: 240, twist: 1.6, follow: 16 }, // 날렵한 반동 + 짧은 경직
+  bomb_lord: { k: 120, c: 5, kick: 90, twist: 3.2, follow: 7 },    // 몸통이 크게 요동 (회전 진동 오래)
+  gold_toad: { k: 150, c: 11, kick: 170, twist: 1.1, follow: 12 },  // 말랑한 뱃살 출렁임 (통통 튕겼다 복귀)
+};
+
+function resetBossMotion() {
+  boss.mot = {
+    t: 0, x: 0, vx: 0, r: 0, vr: 0,              // 스프링 반동 (위치·회전)
+    dx: 0, dy: 0, rot: 0, sx: 1, sy: 1,          // 부드럽게 따라가는 현재 자세
+    smash: 0, leap: 0, lunge: 0, stiff: 0,        // 동작 타이머 (초)
+    prevGuard: 0, prevTele: 0, prevParry: 0, prevThrow: 0,
+  };
+}
+
+/** 피격: dir(-1 왼쪽에서 맞음 → 오른쪽으로 밀림 … 부호 그대로 사용), power 1 기준 */
+function bossMotionHit(dir, power = 1) {
+  if (!boss.mot) resetBossMotion();
+  const cfg = BOSS_MOTION_CFG[boss.type] || BOSS_MOTION_CFG.iron_giant;
+  const p = Math.max(0.6, Math.min(2.2, power));
+  const d = dir === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dir);
+  boss.mot.vx += d * cfg.kick * p;
+  boss.mot.vr += d * cfg.twist * p;
+  if (boss.type === 'slime_king') boss.mot.stiff = 0.12; // 경직
+}
+
+function updateBossMotion(dt) {
+  if (!boss.mot) resetBossMotion();
+  const m = boss.mot, cfg = BOSS_MOTION_CFG[boss.type] || BOSS_MOTION_CFG.iron_giant;
+  m.t += dt;
+  // 스프링 반동 적분 (반암시적 오일러)
+  m.vx += (-cfg.k * m.x - cfg.c * m.vx) * dt; m.x += m.vx * dt;
+  m.vr += (-cfg.k * m.r - cfg.c * m.vr) * dt; m.r += m.vr * dt;
+  m.x = Math.max(-24, Math.min(24, m.x)); m.r = Math.max(-0.35, Math.min(0.35, m.r));
+  for (const key of ['smash', 'leap', 'lunge', 'stiff']) if (m[key] > 0) m[key] = Math.max(0, m[key] - dt);
+
+  // 동작 시작 감지 (상태 변화의 가장자리)
+  if (boss.type === 'iron_giant') {
+    if (boss.guardSide !== 0 && m.prevGuard === 0) m.smash = 0.26; // 불방망이 내려치기
+    m.prevGuard = boss.guardSide;
+  } else if (boss.type === 'slime_king') {
+    if (m.prevTele > 0 && boss.telegraphTimer <= 0 && boss.phase !== 'GROGGY') m.leap = 0.3; // 도약·할퀴기
+    if (boss.parryFlashTimer > m.prevParry) bossMotionHit(-boss.attackDir, 1.1);          // 패링 반동
+    m.prevTele = boss.telegraphTimer; m.prevParry = boss.parryFlashTimer;
+  } else if (boss.type === 'bomb_lord') {
+    if (boss.throwAnimTimer > 0 && m.prevThrow <= 0) m.lunge = 0.3;                         // 여의주 발사
+    m.prevThrow = boss.throwAnimTimer;
+  } else if (boss.type === 'gold_toad') {
+    const g = boss.jarPhase === 'GUARD' ? 1 : 0;
+    if (g && m.prevGuard === 0) m.smash = 0.22;                                             // 항아리 쿵 내려놓기
+    m.prevGuard = g;
+  }
+
+  // 목표 자세
+  const t = m.t;
+  let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1;
+  if (boss.type === 'iron_giant') {
+    sy = 1 + Math.sin(t * 3.0) * 0.018; sx = 1 - Math.sin(t * 3.0) * 0.012;        // 숨쉬기
+    if (boss.guardWarnTimer > 0 && boss.guardWarnSide !== 0) {                     // 예고: 반대로 젖히며 치켜듦
+      rot = -boss.guardWarnSide * 0.11; dy = -6; sy = 1.04; sx = 0.97;
+    }
+    if (boss.guardSide !== 0) {                                                    // 발동·타격: 휘둘러 내려침
+      const u = m.smash > 0 ? 1 - m.smash / 0.26 : 1;
+      const hit = Math.sin(Math.min(1, u) * Math.PI);
+      rot = boss.guardSide * (0.05 + 0.12 * hit); dy = 3 + 5 * hit; sx = 1 + 0.07 * hit; sy = 1 - 0.07 * hit;
+      dx = boss.guardSide * 6 * hit;
+    }
+    if (boss.stunTimer > 0) { rot = Math.sin(t * 9) * 0.05; dy = 4; }
+  } else if (boss.type === 'slime_king') {
+    rot = Math.sin(t * 2.2) * 0.02; sy = 1 + Math.sin(t * 4) * 0.015;
+    if (boss.phase === 'GROGGY') {                                                  // 그로기: 비틀
+      rot = Math.sin(t * 6) * 0.09; dy = 6; sy = 0.92; sx = 1.05;
+    } else if (boss.telegraphTimer > 0) {                                           // 예고: 웅크림·포효 떨림
+      const u = 1 - boss.telegraphTimer / Math.max(0.01, boss.telegraphMax);
+      sy = 1 - 0.12 * u; sx = 1 + 0.08 * u; dy = 5 * u; rot = boss.attackDir * 0.07 * u;
+      dx = Math.sin(t * 40) * 1.2 * u;
+    }
+    if (m.leap > 0) {                                                               // 발동: 도약 + 할퀴기
+      const u = 1 - m.leap / 0.3, arc = Math.sin(u * Math.PI);
+      dy = -24 * arc; dx = boss.attackDir * 16 * arc; rot = boss.attackDir * 0.2 * (1 - u); sy = 1 + 0.08 * arc; sx = 1 - 0.05 * arc;
+    }
+    if (m.stiff > 0) { dx = (m.stiff * 60) % 2 < 1 ? 1 : -1; }                      // 경직 미세 떨림
+  } else if (boss.type === 'bomb_lord') {
+    const spd = boss.enraged ? 1.6 : 1;
+    rot = Math.sin(t * 1.6 * spd) * 0.05; dy = Math.sin(t * 2.2 * spd) * 4; dx = Math.sin(t * 1.1 * spd) * 3;
+    sy = 1 + Math.sin(t * 2.2 * spd + 1) * 0.02;
+    if (m.lunge > 0) {                                                              // 발사: 아래로 고개를 내리꽂으며 뱉음
+      const u = 1 - m.lunge / 0.3, k = Math.sin(u * Math.PI);
+      dy += 12 * k; rot += (boss.throwAnimDir || 0) * 0.12 * k; sx = 1 + 0.06 * k; sy = 1 + 0.06 * k;
+      dx += (boss.throwAnimDir || 0) * 8 * k;
+    }
+    if (boss.stunTimer > 0) dy -= 4;
+  } else if (boss.type === 'gold_toad') {
+    const br = Math.sin(t * 2.6);                                                   // 큰 배로 숨쉬기 (가로로 부풂)
+    sx = 1 + br * 0.03; sy = 1 - br * 0.022;
+    if (boss.jarPhase === 'WARN') {                                                 // 예고: 볼 부풀리며 몸을 세움
+      const u = 1 - boss.jarTimer / Math.max(0.01, boss.jarShortWarn ? GOLD_TOAD_CFG.loop2ReraiseWarn : (boss.loop >= 1 ? GOLD_TOAD_CFG.loop2WarnDur : GOLD_TOAD_CFG.jarWarnDur));
+      dy = -6 * u; sy = 1 + 0.05 * u; sx = 1 - 0.03 * u; dx = Math.sin(t * 34) * 1.2 * u;
+    } else if (boss.jarPhase === 'GUARD') {                                         // 방어: 쿵 내려앉아 웅크림
+      const u = m.smash > 0 ? 1 - m.smash / 0.22 : 1;
+      const k = Math.sin(Math.min(1, u) * Math.PI);
+      dy = 3 + 4 * k; sx = 1.04 + 0.04 * k; sy = 0.96 - 0.04 * k;
+    }
+    if (boss.toadHurt > 0) { sx += 0.04; sy -= 0.04; }                              // 맞으면 배가 출렁
+    if (boss.hp > 0 && boss.hp / boss.maxHp < 0.3 && boss.jarPhase === 'IDLE') rot += Math.sin(t * 5) * 0.04; // 비틀
+  }
+  // 부드럽게 따라감 (프레임과 무관한 지수 감쇠)
+  const a = 1 - Math.exp(-cfg.follow * dt);
+  m.dx += (dx - m.dx) * a; m.dy += (dy - m.dy) * a; m.rot += (rot - m.rot) * a;
+  m.sx += (sx - m.sx) * a; m.sy += (sy - m.sy) * a;
+}
+
+/** 렌더용 최종 자세 (목표 자세 + 피격 스프링) */
+function getBossPose() {
+  const m = boss.mot;
+  if (!m) return null;
+  return { dx: m.dx + m.x, dy: m.dy, rot: m.rot + m.r, sx: m.sx, sy: m.sy };
+}
+
+function dealBossDamage(dmg, dx, label, col) {
+  boss.hp = Math.max(0, boss.hp - dmg);
+  boss.whiteFlash = 3; boss.hurtShake = 6; boss.hitCount++;
+  bossMotionHit(dx, dmg / 1.5);
+  const L = getBossLayout();
+  const bx = W / 2, by = L.bossY;
+  PixelFX.impact(bx + dx * 24, by + 16);
+  PixelFX.hitSpark(bx + dx * 24, by + 16, dmg >= 2.5);
+  Lighting.addFlash(bx + dx * 24, by + 10, 160, 1.95, dmg >= 2.5 ? 'warm' : 'cool', 0.08, false);
+  PixelFX.text(bx + (Math.random() - 0.5) * 60, by - 26, label, col, true);
+  if (boss.hp > 0) BulletImpactFX.spawnScreen(bx + dx * 24, by + 16, dx, { cool: boss.type === 'slime_king' });
+
+  if (boss.type !== 'bomb_lord') {
+    if (S.builds.vampKick > 0) boss.timeLeft = Math.min(boss.maxTime, boss.timeLeft + 0.18);
+    if (S.builds.lightning > 0 && boss.hitCount % 10 === 0 && boss.hp > 0) {
+      boss.hp = Math.max(0, boss.hp - (4 + S.builds.lightning * 2));
+      boss.lightningBoltTimer = 10; S.cam.shake = 8; SFX.thunder();
+      PixelFX.lightningStrike(bx, by + 10, L.hudBottom);
+      Lighting.addFlash(bx, by, 185, 2.1, 'cool', 0.08, false);
+      PixelFX.text(bx, by - 64, '⚡ 벼락 강타!', PAL.blueBright, true);
+    }
+  }
+  if (boss.type === 'iron_giant') {
+    const r = boss.hp / boss.maxHp;
+    if (boss.armorStage === 0 && r < 0.65) { boss.armorStage = 1; SFX.clang(); PixelFX.fireClubBurst(bx, by, dx); Lighting.addFlash(bx, by, 170, 2.0, 'warm', 0.08, false); }
+    else if (boss.armorStage === 1 && r < 0.30) { boss.armorStage = 2; SFX.clang(); PixelFX.fireClubBurst(bx, by, -dx); Lighting.addFlash(bx, by, 170, 2.0, 'warm', 0.08, false); }
+  }
+  if (boss.type === 'bomb_lord') checkBombLordEnrage();
+  if (boss.type === 'gold_toad') {
+    if (PixelFX.coinBurst) PixelFX.coinBurst(bx + dx * 24, by + 20, dx, dmg >= 2.5); // 금두꺼비 배에서 튀는 엽전
+    boss.toadHurt = 0.2;
+    boss.toadHurtFrame = dmg >= 2.5 ? TOAD_FRAME.blown : (boss.hitCount % 2 === 0 ? TOAD_FRAME.wince : TOAD_FRAME.flinch);
+  }
+  if (boss.hp <= 0) finishBossStage('WIN', dx);
+}
+
+// ----- 이무기 여의주 불구슬 헬퍼 -----
+function spawnLordBomb(lane) {
+  const L = getBossLayout();
+  // 동시 투척 금지 안전 장치: 방금 투척된 불구슬이 스폰 지점에 있으면 생성 스킵
+  const tooClose = boss.bombs.some((b) => b.state === 'incoming' && b.y < L.spawnY + 18);
+  if (tooClose) return;
+  const isGold = S.feverTimer > 0 || Math.random() < BOMB_LORD_CFG.goldChance;
+  const speed = getImugiOrbSpeed(L);
+  const lx = W / 2 + lane * BOMB_LORD_CFG.laneOffset;
+  boss.bombs.push({
+    lane, x: lx, y: L.spawnY, vx: 0, vy: speed,
+    isGold, state: 'incoming', dmg: 0, judge: '', trail: [],
+  });
+  boss.throwAnimDir = lane;
+  boss.throwAnimTimer = 0.18;
+  boss.lastThrowLane = lane;
+  SFX.bombThrow();
+  PixelFX.burst(
+    lx, L.spawnY, 5,
+    isGold ? [PAL.flash, PAL.goldBright, PAL.blueBright] : [PAL.goldBright, PAL.redBright, PAL.redMid],
+    -0.8
+  );
+}
+
+function reflectBomb(bomb, judge, judgeMult) {
+  const L = getBossLayout();
+  const effectiveGold = bomb.isGold || S.feverTimer > 0;
+  bomb.isGold = effectiveGold;
+  bomb.state = 'reflected';
+  bomb.judge = judge;
+
+  const tx = W / 2, ty = L.faceY;
+  const dist = Math.hypot(tx - bomb.x, ty - bomb.y) || 1;
+  bomb.vx = ((tx - bomb.x) / dist) * BOMB_LORD_CFG.reflectSpeed;
+  bomb.vy = ((ty - bomb.y) / dist) * BOMB_LORD_CFG.reflectSpeed;
+
+  const bombMult = effectiveGold ? BOMB_LORD_CFG.goldDmgMult : 1.0;
+  const steelMult = 1 + S.builds.steelBoots * 0.5;
+  bomb.dmg = BOMB_LORD_CFG.baseDmg * bombMult * judgeMult * steelMult;
+
+  S.player.dir = bomb.lane;
+  S.player.animState = 'KICK';
+  S.player.animTimer = 8;
+  S.player.lungeX = bomb.lane * 10;
+  if (bomb.lane === -1) boss.zoneFlashL = 6;
+  else boss.zoneFlashR = 6;
+
+  PixelFX.crescentSlash(W / 2 + bomb.lane * 14, L.heroY - 32, bomb.lane, true);
+  PixelFX.impact(bomb.x, bomb.y);
+  BulletImpactFX.spawnScreen(bomb.x, bomb.y, bomb.lane, { cool: effectiveGold });
+  Lighting.addFlash(bomb.x, bomb.y, 135, 1.85, effectiveGold ? 'cool' : 'warm', 0.08, false);
+
+  if (judge === 'PERFECT') {
+    S.hitStopTimer = BOMB_LORD_CFG.perfectHitStop;
+    S.cam.shake = 5;
+    SFX.bombPerfect();
+    PixelFX.ring(bomb.x, bomb.y, 34, [PAL.flash, PAL.goldBright]);
+    PixelFX.text(bomb.x, bomb.y - 24, effectiveGold ? '★ 여의주 PERFECT!' : 'PERFECT! 1.4x', PAL.goldBright, true);
+  } else if (judge === 'AUTO') {
+    S.hitStopTimer = BOMB_LORD_CFG.perfectHitStop;
+    S.cam.shake = 6;
+    SFX.shield();
+    PixelFX.ring(bomb.x, bomb.y, 40, [PAL.flash, PAL.blueBright]);
+    PixelFX.text(bomb.x, bomb.y - 24, '🛡️ AUTO 1.5x!', PAL.blueBright, true);
+  } else {
+    S.cam.shake = 3;
+    SFX.bombKick();
+    PixelFX.text(bomb.x, bomb.y - 22, effectiveGold ? '★ GOOD!' : 'GOOD!', PAL.blueBright, false);
+  }
+
+  if (effectiveGold) {
+    const gGain = Math.round(BOMB_LORD_CFG.goldReward * getGoldMult());
+    S.gold += gGain;
+    SFX.goldBomb();
+    PixelFX.text(bomb.x, bomb.y - 42, `+${gGain}G`, PAL.goldMid, false);
+  }
+
+  if (S.builds.vampKick > 0) {
+    boss.timeLeft = Math.min(boss.maxTime, boss.timeLeft + BOMB_LORD_CFG.vampTimeGain);
+    PixelFX.text(W / 2, L.heroY - 72, `🩸 +${BOMB_LORD_CFG.vampTimeGain.toFixed(2)}s`, PAL.greenBright, false);
+  }
+
+  boss.kickStreak++;
+  if (S.builds.lightning > 0 && boss.kickStreak % BOMB_LORD_CFG.lightningStreak === 0 && boss.hp > 0) {
+    boss.hp = Math.max(0, boss.hp - (4 + S.builds.lightning * 2));
+    boss.whiteFlash = 4; boss.hurtShake = 6;
+    bossMotionHit(0, 2);
+    boss.lightningBoltTimer = 10; S.cam.shake = 8; SFX.thunder();
+    PixelFX.lightningStrike(W / 2, L.faceY + 12, L.hudBottom);
+    Lighting.addFlash(W / 2, L.faceY, 185, 2.1, 'cool', 0.08, false);
+    PixelFX.text(W / 2, L.faceY - 50, `⚡ ${boss.kickStreak}연속 낙뢰!`, PAL.blueBright, true);
+    checkBombLordEnrage();
+    if (boss.hp <= 0) finishBossStage('WIN');
+  }
+  updatePanel();
+}
+
+function triggerBombLordMiss(sourceBomb, missX) {
+  const L = getBossLayout();
+  if (S.shieldStacks > 0) {
+    let target = sourceBomb;
+    if (!target) {
+      let bestY = -1;
+      for (const b of boss.bombs) {
+        if (b.state === 'incoming' && b.y > bestY) { bestY = b.y; target = b; }
+      }
+    }
+    if (target) {
+      S.shieldStacks--;
+      notifyShieldBroken(W / 2, L.heroY - 20);
+      flashBorder(PAL.blueBright, 0.28);
+      showBanner(`🛡️ 수호 방패! (남은 방패: ${S.shieldStacks})`, 'MISS 1회 방어 + 여의주 1.5배 반사!', PAL.blueBright, PAL.ink, 0.9);
+      reflectBomb(target, 'AUTO', BOMB_LORD_CFG.shieldAutoMult);
+      return;
+    }
+  }
+
+  if (sourceBomb) {
+    const idx = boss.bombs.indexOf(sourceBomb);
+    if (idx !== -1) boss.bombs.splice(idx, 1);
+  }
+  boss.kickStreak = 0;
+  boss.stunTimer = BOMB_LORD_CFG.missStun;
+  boss.timeLeft = Math.max(0, boss.timeLeft - BOMB_LORD_CFG.missTimePenalty);
+  S.player.hitFlash = 8;
+  S.cam.shake = 8;
+  SFX.bombExplode();
+  flashBorder(PAL.redMid, 0.25);
+  PixelFX.burst(missX, L.zoneY, 14, [PAL.flash, PAL.redMid, PAL.redBright], -1.6);
+  PixelFX.text(missX, L.zoneY - 22, `MISS! -${BOMB_LORD_CFG.missTimePenalty.toFixed(1)}s`, PAL.redMid, true);
+}
+
+function handleBossInput(dx) {
+  if (S.state !== 'BOSS_FIGHT' || boss.stunTimer > 0) return;
+  const L = getBossLayout();
+  const steelMult = 1 + S.builds.steelBoots * 0.5;
+  const feverMult = S.feverTimer > 0 ? 2.0 : 1.0;
+
+  // 1) 도깨비 대왕: 가시 불방망이 방어(막힘 0dmg+경직 / 수호방패 반격 / 열린쪽 1.2x / 무방어 교대 1.3x)
+  if (boss.type === 'iron_giant') {
+    if (boss.guardSide !== 0 && boss.guardSide === dx) {
+      if (S.shieldStacks > 0) {
+        S.shieldStacks--;
+        boss.guardSide = 0; boss.guardTimer = 0; boss.guardFlipPending = false; boss.guardFlipWarnTimer = 0;
+        boss.guardCooldown = rollGuardCooldown();
+        notifyShieldBroken(W / 2, L.heroY - 20);
+        S.player.dir = dx; S.player.animState = 'KICK'; S.player.animTimer = 8; S.player.lungeX = dx * 10;
+        SFX.shield(); flashBorder(PAL.blueBright, 0.28);
+        PixelFX.fireClubBurst(W / 2 + dx * 76, L.bossY, -dx);
+        showBanner(`🛡️ 수호 방패! (남은 방패: ${S.shieldStacks})`, '불방망이 격파 + 자동 반격!', PAL.blueBright, PAL.ink, 0.9);
+        dealBossDamage(3.0 * steelMult * feverMult, dx, 'COUNTER!', PAL.blueBright);
+        updatePanel(); return;
+      }
+      boss.stunTimer = IRON_GIANT_CFG.stunDur;
+      S.player.dir = dx; S.player.lungeX = -dx * 6; S.player.hitFlash = 6;
+      S.cam.shake = 6; SFX.clang(); flashBorder(PAL.redMid, 0.2);
+      PixelFX.fireClubBurst(W / 2 + dx * 74, L.bossY, dx);
+      PixelFX.text(W / 2 + dx * 42, L.bossY, '🔥 불방망이 막힘!', PAL.redBright, true);
+      return;
+    }
+
+    const isOpenWeak = boss.guardSide !== 0 && boss.guardSide !== dx;
+    const isAlt = boss.guardSide === 0 && boss.lastInputDir !== 0 && boss.lastInputDir !== dx;
+    boss.lastInputDir = dx;
+    S.player.dir = dx; S.player.animState = boss.hitCount % 2 === 0 ? 'PUNCH' : 'KICK';
+    S.player.animTimer = 6; S.player.lungeX = dx * 8; S.cam.punchX = dx * 3; S.cam.shake = isOpenWeak ? 4 : 3;
+    PixelFX.smear(W / 2 + dx * 10, L.heroY - 29, dx, S.player.animState === 'KICK');
+    SFX.step(boss.hitCount + 2);
+
+    const hitMult = isOpenWeak ? IRON_GIANT_CFG.weakMult : (isAlt ? IRON_GIANT_CFG.altCritMult : 1.0);
+    const hitLabel = isOpenWeak ? 'WEAK! 1.2x' : (isAlt ? 'CRIT! 1.3x' : 'HIT!');
+    const hitCol = isOpenWeak ? PAL.greenBright : (isAlt ? PAL.goldBright : PAL.flash);
+    dealBossDamage(1.0 * hitMult * steelMult * feverMult, dx, hitLabel, hitCol);
+    return;
+  }
+
+  // 0) 금두꺼비: 항아리 방어 중 타격 = 막힘(0dmg+경직) / 수호방패 = 항아리 깨기 반격 / 좌우 번갈아 1.3x
+  if (boss.type === 'gold_toad') {
+    if (boss.jarPhase === 'GUARD') {
+      if (S.shieldStacks > 0) {
+        S.shieldStacks--;
+        boss.jarPhase = 'IDLE'; boss.jarTimer = 0; boss.jarCooldown = rollJarCooldown(); boss.jarReraised = false;
+        notifyShieldBroken(W / 2, L.heroY - 20);
+        S.player.dir = dx; S.player.animState = 'KICK'; S.player.animTimer = 8; S.player.lungeX = dx * 10;
+        SFX.shield(); flashBorder(PAL.blueBright, 0.28);
+        PixelFX.burst(W / 2 + dx * 40, L.bossY + 10, 16, [PAL.woodMid, PAL.woodDark, PAL.goldMid], -2.2);
+        showBanner(`🛡️ 수호 방패! (남은 방패: ${S.shieldStacks})`, '항아리 박살 + 자동 반격!', PAL.blueBright, PAL.ink, 0.9);
+        dealBossDamage(GOLD_TOAD_CFG.shieldCounter * steelMult * feverMult, dx, 'COUNTER!', PAL.blueBright);
+        updatePanel(); return;
+      }
+      boss.stunTimer = GOLD_TOAD_CFG.blockStun; boss.jarBlockFlash = 0.22;
+      S.player.dir = dx; S.player.lungeX = -dx * 6; S.player.hitFlash = 6;
+      S.cam.shake = 5; SFX.clang(); flashBorder(PAL.woodMid, 0.18);
+      PixelFX.hitSpark(W / 2 + dx * 30, L.bossY + 12, false);
+      PixelFX.text(W / 2 + dx * 40, L.bossY - 4, '🏺 항아리 막힘!', PAL.goldBright, true);
+      return;
+    }
+    const isAlt = boss.lastInputDir !== 0 && boss.lastInputDir !== dx;
+    boss.lastInputDir = dx;
+    S.player.dir = dx; S.player.animState = boss.hitCount % 2 === 0 ? 'PUNCH' : 'KICK';
+    S.player.animTimer = 6; S.player.lungeX = dx * 8; S.cam.punchX = dx * 3; S.cam.shake = isAlt ? 4 : 3;
+    PixelFX.smear(W / 2 + dx * 10, L.heroY - 29, dx, S.player.animState === 'KICK');
+    SFX.step(boss.hitCount + 2);
+    dealBossDamage(
+      1.0 * (isAlt ? GOLD_TOAD_CFG.altMult : 1.0) * steelMult * feverMult, dx,
+      isAlt ? 'RHYTHM! 1.3x' : 'HIT!', isAlt ? PAL.goldBright : PAL.flash
+    );
+    return;
+  }
+
+  // 3) 이무기: 타겟 존 여의주 불구슬 킥백
+  if (boss.type === 'bomb_lord') {
+    const { goodHalf, perfectHalf } = getBombZoneHalf();
+    let bestBomb = null;
+    let bestDist = Infinity;
+    for (const b of boss.bombs) {
+      if (b.state === 'incoming' && b.lane === dx) {
+        const d = Math.abs(b.y - L.zoneY);
+        if (d <= goodHalf && d < bestDist) { bestDist = d; bestBomb = b; }
+      }
+    }
+    if (bestBomb) {
+      const isPerfect = bestDist <= perfectHalf;
+      reflectBomb(
+        bestBomb,
+        isPerfect ? 'PERFECT' : 'GOOD',
+        isPerfect ? BOMB_LORD_CFG.perfectMult : BOMB_LORD_CFG.goodMult
+      );
+      return;
+    }
+
+    // 타겟 존 밖 입력 처리: 날아오는 불구슬이 없으면 헛발차기만(억울한 경직 방지), 있으면 MISS 판정
+    const incoming = boss.bombs.filter((b) => b.state === 'incoming');
+    if (incoming.length === 0) {
+      S.player.dir = dx; S.player.animState = 'KICK'; S.player.animTimer = 5; S.player.lungeX = dx * 6;
+      return;
+    }
+    // 반대편 타겟 존 근처에 있던 불구슬을 오입력으로 놓친 경우 해당 불구슬을 소비해 중복 MISS 방지
+    let nearBomb = null;
+    let minNearDist = Infinity;
+    for (const b of incoming) {
+      const d = Math.abs(b.y - L.zoneY);
+      if (d <= goodHalf + 20 && d < minNearDist) { minNearDist = d; nearBomb = b; }
+    }
+    S.player.dir = dx;
+    triggerBombLordMiss(nearBomb, W / 2 + dx * BOMB_LORD_CFG.laneOffset);
+    return;
+  }
+
+  // 2) 산군 호랑이: 3회 발톱 패링 → 그로기 극딜
+  if (boss.phase === 'PARRY') {
+    if (boss.telegraphTimer > 0) {
+      if (dx === boss.attackDir) {
+        boss.telegraphTimer = 0; boss.parryCount++; boss.parryFlashTimer = 8;
+        S.player.dir = dx; S.player.animState = 'KICK'; S.player.animTimer = 8; S.player.lungeX = dx * 10;
+        S.hitStopTimer = 0.07; S.cam.shake = 6; SFX.parry(); flashBorder(PAL.goldBright, 0.22);
+        PixelFX.smear(W / 2 + dx * 12, L.heroY - 29, dx, true);
+        PixelFX.parryFlash(W / 2 + dx * 48, L.bossY + 6, dx);
+        Lighting.addFlash(W / 2 + dx * 48, L.bossY + 6, 175, 2.05, 'cool', 0.08, false);
+        const rem = Math.max(0, 3 - boss.parryCount);
+        const pLabel = rem > 0 ? `⚡ PARRY ${boss.parryCount}/3 (남은 ${rem})` : '⚡ PARRY 3/3 · 그로기!';
+        dealBossDamage(2.5 * steelMult * feverMult, dx, pLabel, rem > 0 ? PAL.blueBright : PAL.goldBright);
+        if (boss.hp > 0 && boss.parryCount >= 3) {
+          enterSangunGroggy();
+        } else {
+          queueNextSangunStrike(false);
+        }
+      } else if (S.shieldStacks > 0) {
+        S.shieldStacks--; boss.telegraphTimer = 0; boss.parryCount++; boss.parryFlashTimer = 8;
+        notifyShieldBroken(W / 2, L.heroY - 20);
+        SFX.shield(); flashBorder(PAL.blueBright, 0.28);
+        PixelFX.parryFlash(W / 2 + boss.attackDir * 48, L.bossY + 6, boss.attackDir);
+        const rem = Math.max(0, 3 - boss.parryCount);
+        showBanner(`🛡️ 수호 방패! (남은 방패: ${S.shieldStacks})`, '실수 무효화 + 자동 발톱 패링!', PAL.blueBright, PAL.ink, 0.9);
+        dealBossDamage(2.5 * steelMult * feverMult, boss.attackDir, rem > 0 ? `🛡️ PARRY ${boss.parryCount}/3` : '🛡️ PARRY 3/3!', PAL.goldBright);
+        if (boss.hp > 0 && boss.parryCount >= 3) {
+          enterSangunGroggy();
+        } else {
+          queueNextSangunStrike(false);
+        }
+        updatePanel();
+      } else {
+        boss.telegraphTimer = 0; boss.timeLeft = Math.max(0, boss.timeLeft - 1.5);
+        queueNextSangunStrike(true);
+        S.cam.shake = 8; SFX.hit(); flashBorder(PAL.redMid, 0.28);
+        PixelFX.text(W / 2, L.heroY - 54, '발톱 피격! -1.5s', PAL.redMid, true);
+      }
+    }
+  } else {
+    const isAlt = boss.lastInputDir !== 0 && boss.lastInputDir !== dx;
+    boss.lastInputDir = dx;
+    S.player.dir = dx; S.player.animState = boss.hitCount % 2 === 0 ? 'PUNCH' : 'KICK';
+    S.player.animTimer = 6; S.player.lungeX = dx * 8; S.cam.shake = 3;
+    PixelFX.smear(W / 2 + dx * 10, L.heroY - 29, dx, S.player.animState === 'KICK');
+    SFX.step(boss.hitCount + 4);
+    dealBossDamage(1.2 * (isAlt ? 1.3 : 1.0) * steelMult * feverMult, dx, isAlt ? '극딜! 1.3x' : '강타!', PAL.goldBright);
+  }
+}
+
+function updateBossFight(dt) {
+  const L = getBossLayout();
+  updateBossMotion(dt);
+  boss.timeLeft -= dt;
+  if (boss.stunTimer > 0) boss.stunTimer = Math.max(0, boss.stunTimer - dt);
+  if (boss.whiteFlash > 0) boss.whiteFlash--;
+  if (boss.hurtShake > 0) boss.hurtShake--;
+  if (boss.lightningBoltTimer > 0) boss.lightningBoltTimer--;
+  if (boss.parryFlashTimer > 0) boss.parryFlashTimer--;
+  if (S.feverTimer > 0) S.feverTimer = Math.max(0, S.feverTimer - dt);
+
+  if (boss.type === 'gold_toad') {
+    if (boss.toadHurt > 0) boss.toadHurt = Math.max(0, boss.toadHurt - dt);
+    if (boss.jarBlockFlash > 0) boss.jarBlockFlash = Math.max(0, boss.jarBlockFlash - dt);
+    const C = GOLD_TOAD_CFG, isLoop2 = boss.loop >= 1;
+    if (boss.jarPhase === 'IDLE') {
+      boss.jarCooldown -= dt;
+      if (boss.jarCooldown <= 0) {
+        boss.jarPhase = 'WARN';
+        boss.jarTimer = boss.jarShortWarn ? C.loop2ReraiseWarn : (isLoop2 ? C.loop2WarnDur : C.jarWarnDur);
+        SFX.shieldWarn();
+      }
+    } else if (boss.jarPhase === 'WARN') {
+      boss.jarTimer -= dt;
+      if (boss.jarTimer <= 0) {
+        boss.jarPhase = 'GUARD';
+        boss.jarTimer = isLoop2 ? C.loop2GuardDur : C.jarGuardDur;
+        SFX.clang(); S.cam.shake = Math.max(S.cam.shake, 4);
+        PixelFX.burst(W / 2, L.bossY + 30, 8, [PAL.stoneLight, PAL.woodMid], -1.4);
+      }
+    } else if (boss.jarPhase === 'GUARD') {
+      boss.jarTimer -= dt;
+      if (boss.jarTimer <= 0) {
+        boss.jarPhase = 'IDLE';
+        // 2바퀴: 항아리를 잠깐 내렸다가 기습 재방어 (짧은 예고) — 연속 1회만
+        if (isLoop2 && !boss.jarReraised && Math.random() < C.loop2ReraiseChance) {
+          boss.jarReraised = true; boss.jarShortWarn = true; boss.jarCooldown = C.loop2ReraiseGap;
+        } else {
+          boss.jarReraised = false; boss.jarShortWarn = false; boss.jarCooldown = rollJarCooldown();
+        }
+      }
+    }
+  } else if (boss.type === 'iron_giant') {
+    if (boss.guardTimer > 0) {
+      boss.guardTimer -= dt;
+      // 2바퀴(600F+): 불방망이 전개 중간에 주기적 빠른 반대 전환 예고 → 전환
+      if (boss.loop >= 1 && boss.guardFlipPending && boss.guardFlipWarnTimer <= 0 &&
+          boss.guardTimer <= IRON_GIANT_CFG.guardDur * IRON_GIANT_CFG.loop2FlipAtRatio) {
+        boss.guardFlipWarnTimer = IRON_GIANT_CFG.loop2FlipWarnDur;
+        SFX.shieldWarn();
+      }
+      if (boss.guardFlipWarnTimer > 0) {
+        boss.guardFlipWarnTimer -= dt;
+        if (boss.guardFlipWarnTimer <= 0 && boss.guardSide !== 0) {
+          boss.guardFlipPending = false;
+          boss.guardFlipped = true;
+          boss.guardSide = -boss.guardSide;
+          SFX.clang();
+          S.cam.shake = Math.max(S.cam.shake, 5);
+          PixelFX.fireClubBurst(W / 2 + boss.guardSide * 76, L.bossY - 5, boss.guardSide);
+        }
+      }
+      if (boss.guardTimer <= 0) {
+        boss.guardSide = 0; boss.guardTimer = 0;
+        boss.guardFlipPending = false; boss.guardFlipWarnTimer = 0; boss.guardFlipped = false;
+        boss.guardCooldown = rollGuardCooldown();
+      }
+    } else if (boss.guardWarnTimer > 0) {
+      boss.guardWarnTimer -= dt;
+      if (boss.guardWarnTimer <= 0) {
+        boss.guardSide = boss.guardWarnSide;
+        boss.guardWarnSide = 0;
+        boss.guardWarnTimer = 0;
+        boss.guardTimer = IRON_GIANT_CFG.guardDur;
+        boss.guardFlipPending = boss.loop >= 1 && Math.random() < IRON_GIANT_CFG.loop2FlipChance;
+        boss.guardFlipWarnTimer = 0;
+        boss.guardFlipped = false;
+        SFX.clang();
+        S.cam.shake = Math.max(S.cam.shake, 4);
+        PixelFX.fireClubBurst(W / 2 + boss.guardSide * 76, L.bossY - 5, boss.guardSide);
+      }
+    } else {
+      boss.guardCooldown -= dt;
+      if (boss.guardCooldown <= 0) {
+        boss.guardWarnSide = Math.random() < 0.5 ? -1 : 1;
+        boss.guardWarnTimer = boss.loop >= 1 ? IRON_GIANT_CFG.loop2WarnDur : IRON_GIANT_CFG.guardWarnDur;
+        SFX.shieldWarn();
+      }
+    }
+  } else if (boss.type === 'bomb_lord') {
+    if (boss.throwAnimTimer > 0) boss.throwAnimTimer = Math.max(0, boss.throwAnimTimer - dt);
+    if (boss.zoneFlashL > 0) boss.zoneFlashL--;
+    if (boss.zoneFlashR > 0) boss.zoneFlashR--;
+
+    const isLoop2 = boss.loop >= 1;
+    const afterDoubleCD = isLoop2 ? BOMB_LORD_CFG.loop2ThrowIntervalAfterDouble : BOMB_LORD_CFG.throwIntervalAfterDouble;
+    const doubleGap = isLoop2 ? BOMB_LORD_CFG.loop2DoubleThrowGap : BOMB_LORD_CFG.doubleThrowGap;
+    const singleCD = isLoop2
+      ? BOMB_LORD_CFG.loop2ThrowInterval
+      : (boss.enraged ? BOMB_LORD_CFG.throwIntervalEnrage : BOMB_LORD_CFG.throwIntervalNormal);
+
+    if (boss.queuedThrow) {
+      boss.queuedThrow.delay -= dt;
+      if (boss.queuedThrow.delay <= 0) {
+        const nextLane = boss.queuedThrow.lane;
+        boss.queuedThrow = null;
+        spawnLordBomb(nextLane);
+        boss.throwCooldown = afterDoubleCD;
+      }
+    } else {
+      boss.throwCooldown -= dt;
+      if (boss.throwCooldown <= 0) {
+        const lane = Math.random() < 0.5 ? -1 : 1;
+        if (boss.enraged && boss.doubleToggle) {
+          boss.doubleToggle = Math.random() < (isLoop2 ? 0.78 : 0.65);
+          spawnLordBomb(lane);
+          boss.queuedThrow = { lane: -lane, delay: doubleGap };
+        } else {
+          if (boss.enraged) boss.doubleToggle = true;
+          spawnLordBomb(lane);
+          boss.throwCooldown = singleCD;
+        }
+      }
+    }
+
+    const { goodHalf } = getBombZoneHalf();
+    for (let i = boss.bombs.length - 1; i >= 0; i--) {
+      const b = boss.bombs[i];
+      if (!b) continue;
+      if (S.tickCount % 2 === 0) {
+        b.trail.push({ x: Math.round(b.x), y: Math.round(b.y) });
+        if (b.trail.length > 5) b.trail.shift();
+      }
+      if (b.state === 'incoming') {
+        if (S.feverTimer > 0 && !b.isGold) b.isGold = true;
+        b.y += b.vy * dt;
+        if (b.y > L.zoneY + goodHalf + 8) {
+          triggerBombLordMiss(b, b.x);
+          if (boss.hp <= 0) break;
+        }
+      } else {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        if (b.y <= L.faceY + 10) {
+          boss.bombs.splice(i, 1);
+          SFX.ko();
+          S.cam.punchY = -4;
+          S.cam.shake = Math.max(S.cam.shake, b.judge === 'PERFECT' ? 8 : 5);
+          const cols = b.isGold
+            ? [PAL.flash, PAL.goldBright, PAL.blueBright, PAL.blueMid]
+            : [PAL.flash, PAL.goldBright, PAL.redBright, PAL.redMid];
+          PixelFX.burst(W / 2, L.faceY, b.isGold ? 20 : 14, cols, -1.8);
+          dealBossDamage(b.dmg, b.lane, b.isGold ? '💥 여의주 폭렬!' : '💥 불구슬 반사!', b.isGold ? PAL.blueBright : PAL.goldBright);
+          if (boss.hp <= 0) break;
+        }
+      }
+    }
+  } else {
+    // 산군 호랑이
+    if (boss.phase === 'PARRY') {
+      if (boss.telegraphTimer > 0) {
+        boss.telegraphTimer -= dt;
+        if (boss.telegraphTimer <= 0) {
+          if (S.shieldStacks > 0) {
+            S.shieldStacks--; boss.parryCount++; boss.parryFlashTimer = 8;
+            notifyShieldBroken(W / 2, L.heroY - 20); SFX.shield();
+            PixelFX.parryFlash(W / 2 + boss.attackDir * 48, L.bossY + 6, boss.attackDir);
+            if (boss.parryCount >= 3) enterSangunGroggy();
+            else queueNextSangunStrike(false);
+            updatePanel();
+          } else {
+            boss.timeLeft = Math.max(0, boss.timeLeft - 1.5);
+            queueNextSangunStrike(true);
+            S.cam.shake = 8; SFX.hit(); flashBorder(PAL.redMid, 0.25);
+            PixelFX.text(W / 2, L.heroY - 54, '발톱 피격! -1.5s', PAL.redMid, true);
+          }
+        }
+      } else {
+        boss.attackPauseTimer -= dt;
+        if (boss.attackPauseTimer <= 0) {
+          boss.attackDir = Math.random() < 0.5 ? -1 : 1;
+          boss.telegraphTimer = boss.telegraphMax;
+        }
+      }
+    } else {
+      boss.groggyTimer -= dt;
+      if (boss.groggyTimer <= 0) {
+        boss.phase = 'PARRY';
+        boss.loop2VariantUsed = false;
+        queueNextSangunStrike(false);
+      }
+    }
+  }
+
+  if (S.player.lungeX !== 0) S.player.lungeX *= 0.65;
+  if (S.player.animTimer > 0 && --S.player.animTimer === 0) S.player.animState = 'IDLE';
+  if (S.player.hitFlash > 0) S.player.hitFlash--;
+  S.cam.punchX *= 0.6; S.cam.punchY *= 0.6;
+  if (S.cam.shake > 0) S.cam.shake = Math.max(0, S.cam.shake - 0.6);
+  PixelFX.update();
+  if (boss.timeLeft <= 0 && boss.hp > 0) finishBossStage('ESCAPE');
+}
+
+function finishBossStage(result, finishDir = 1) {
+  const L = getBossLayout();
+  S.state = 'BOSS_OUTRO';
+  boss.outroResult = result;
+  boss.outroTimer = result === 'WIN' ? (boss.type === 'gold_toad' ? 1.4 : 1.1) : 0.9;
+  boss.bombs.length = 0;
+  boss.queuedThrow = null;
+  if (result === 'WIN') {
+    S.bossKOs++; S.hitStopTimer = 0.25; S.cam.shake = 12; SFX.best(); flashBorder(PAL.goldMid, 0.45);
+    CritHitFX.spawn(W / 2, L.bossY, finishDir || S.player.dir || 1);
+    Lighting.addFlash(W / 2, L.bossY, 220, 2.2, 'warm', 0.14, false);
+    PixelFX.burst(W / 2, L.bossY, 30, [PAL.flash, PAL.goldBright, PAL.redBright, PAL.blueBright], -2.8);
+    showBanner('👑 BOSS KO!!', '시간 100% 완충 + 150G + 보스 스킬 상점!', PAL.goldMid, PAL.ink, 1.3);
+  } else {
+    SFX.gameOver(); flashBorder(PAL.redMid, 0.35);
+    showBanner('💨 보스 도주!', '시간 30%로 등반 재개', PAL.redMid, PAL.flash, 1.1);
+  }
+  updatePanel();
+}
+
+function exitBossToStairs() {
+  requestInterpSnap(); // 보스 → 계단 복귀
+  while (S.nextBossFloor <= S.floor) S.nextBossFloor += BOSS_INTERVAL;
+  PixelFX.clear();
+  S.landingInputGrace = 0.5; S.landingTimerGrace = 0.5; S.showNextArrowHighlight = true;
+  if (boss.outroResult === 'WIN') {
+    S.timeGauge = 100; S.gold += Math.round(150 * getGoldMult());
+    S.isBossShop = true; openShop();
+  } else {
+    S.timeGauge = 30; S.state = 'PLAYING';
+  }
+  updatePanel();
+}
+
+// ----- 이무기 여의주 불구슬 렌더러 (32색 단청 PAL 전용 · 반투명 금지) -----
+function drawBombSprite(b, ox, oy) {
+  const bx = Math.round(b.x + ox);
+  const by = Math.round(b.y + oy);
+  const isGold = b.isGold || S.feverTimer > 0;
+  const isRef = b.state === 'reflected';
+  const f = (S.tickCount >> 2) & 1;
+
+  // 1) 낙하/반사 불꽃 꼬리 (오브 궤적 + 불꽃 혀)
+  const auraOuter = isGold ? PAL.blueMid : PAL.redMid;
+  const auraInner = isGold ? PAL.blueBright : PAL.redBright;
+  const tailDirY = isRef ? 1 : -1; // 낙하 중엔 위로, 반사 중엔 아래로 불꽃 꼬리
+  b.trail.forEach((pt, idx) => {
+    const px = Math.round(pt.x + ox);
+    const py = Math.round(pt.y + oy);
+    const sz = idx < 2 ? 4 : (idx < 4 ? 6 : 8);
+    const tc = idx < 2 ? auraOuter : (idx < 4 ? auraInner : PAL.goldBright);
+    rect(px - Math.floor(sz / 2) - 1, py - Math.floor(sz / 2) - 1, sz + 2, sz + 2, PAL.ink);
+    rect(px - Math.floor(sz / 2), py - Math.floor(sz / 2), sz, sz, tc);
+  });
+  // 오브 바로 뒤 불꽃 혀 3가닥 (낙하 불꽃 꼬리 강조)
+  const flameBaseY = by + tailDirY * 10;
+  rect(bx - 5, flameBaseY + (tailDirY < 0 ? -6 : 0), 10, 6, PAL.ink);
+  rect(bx - 4, flameBaseY + (tailDirY < 0 ? -5 : 0), 8, 5, auraOuter);
+  rect(bx - 2, flameBaseY + (tailDirY < 0 ? -9 - f * 2 : 2), 4, 7 + f * 2, auraInner);
+  rect(bx - 1, flameBaseY + (tailDirY < 0 ? -5 : 1), 2, 4, PAL.goldBright);
+  rect(bx - 6 + f * 2, flameBaseY + (tailDirY < 0 ? -4 : 1), 2, 3, auraInner);
+  rect(bx + 4 - f * 2, flameBaseY + (tailDirY < 0 ? -4 : 1), 2, 3, auraInner);
+
+  // 2) ink 외곽선 + 2프레임 오라 링 (redBright/redMid 또는 blueBright/blueMid)
+  rect(bx - 11, by - 7, 22, 14, PAL.ink);
+  rect(bx - 7, by - 11, 14, 22, PAL.ink);
+  rect(bx - 9, by - 9, 18, 18, PAL.ink);
+
+  rect(bx - 9, by - 6, 18, 12, auraOuter);
+  rect(bx - 6, by - 9, 12, 18, auraOuter);
+  rect(bx - 7, by - 7, 14, 14, f ? auraInner : auraOuter);
+  rect(bx - 6, by - 6, 12, 12, auraInner);
+
+  // 3) 여의주 내부 금빛·순백 코어 (goldBright / flash)
+  rect(bx - 4, by - 4, 8, 8, PAL.goldMid);
+  rect(bx - 3, by - 3, 6, 6, PAL.goldBright);
+  rect(bx - 2, by - 2, 4, 4, PAL.flash);
+  // 4방향 여의주 광채 스파크 (2프레임 교차)
+  const spOff = f ? 11 : 10;
+  rect(bx - spOff, by - 1, 2, 2, PAL.goldBright);
+  rect(bx + spOff - 2, by - 1, 2, 2, PAL.goldBright);
+  if (isGold) {
+    rect(bx - 1, by - spOff, 2, 2, PAL.flash);
+    rect(bx - 1, by + spOff - 2, 2, 2, PAL.flash);
+  }
+
+  // 4) 킥백 반사 중 고속 영력 날개 강조
+  if (isRef) {
+    rect(bx - 13, by - 3, 3, 6, PAL.flash);
+    rect(bx + 10, by - 3, 3, 6, PAL.flash);
+    rect(bx - 11, by - 5, 2, 10, PAL.goldBright);
+    rect(bx + 9, by - 5, 2, 10, PAL.goldBright);
+  }
+}
+
+// ----- 도깨비 대왕 가시 불방망이 & 화염 예고 도형 (32색 단청 PAL 전용) -----
+function drawDokkaebiFireClubWarn(wx, by, isFlip) {
+  const f = (S.tickCount >> 1) & 1;
+  // 화염 기둥 + 불방망이 솟아오름 예고 실루엣
+  rect(wx - 24, by - 72, 48, 114, PAL.ink);
+  rect(wx - 21, by - 69, 42, 108, f ? PAL.redMid : PAL.redDark);
+  rect(wx - 17, by - 64, 34, 98, f ? PAL.redBright : PAL.redMid);
+  // 예고 불꽃 혀 상단
+  rect(wx - 14, by - 78 - f * 4, 8, 12, PAL.redBright);
+  rect(wx - 4, by - 84 - f * 4, 8, 18, PAL.goldBright);
+  rect(wx + 6, by - 76 - f * 4, 8, 10, PAL.redBright);
+  // 내부 예고 방망이 윤곽
+  rect(wx - 11, by - 54, 22, 62, PAL.woodDark);
+  rect(wx - 6, by + 8, 12, 24, PAL.woodDark);
+  rect(wx - 9, by - 50, 18, 54, f ? PAL.goldBright : PAL.goldMid);
+  ctx.font = "18px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.textAlign = 'center';
+  ctx.fillStyle = PAL.ink;
+  ctx.fillText(isFlip ? '⚡' : '!', wx, by - 14);
+}
+
+function drawDokkaebiFireClub(gx, by, side) {
+  const f = (S.tickCount >> 2) & 1;
+  // 1) 뒤쪽 화염 아우라 (redMid / redBright / goldBright 2프레임 일렁임)
+  rect(gx - 22, by - 78 - f * 4, 44, 20 + f * 4, PAL.redMid);
+  rect(gx - 16, by - 86 - f * 4, 12, 18, PAL.redBright);
+  rect(gx + 4, by - 82 - (1 - f) * 4, 12, 16, PAL.redBright);
+  rect(gx - 6, by - 90 - f * 4, 12, 20, PAL.goldBright);
+  // 좌우 불꽃 스파크
+  rect(gx - 26, by - 48 + f * 6, 6, 12, PAL.redBright);
+  rect(gx + 20, by - 42 - f * 6, 6, 12, PAL.redBright);
+  rect(gx - 24, by - 22 - f * 4, 4, 8, PAL.goldBright);
+  rect(gx + 20, by - 18 + f * 4, 4, 8, PAL.goldBright);
+
+  // 2) 방망이 손잡이 (하단) + 황금 띠
+  rect(gx - 8, by + 8, 16, 36, PAL.ink);
+  rect(gx - 6, by + 10, 12, 32, PAL.woodDark);
+  rect(gx - 4, by + 10, 5, 32, PAL.woodMid);
+  rect(gx - 7, by + 16, 14, 4, PAL.goldMid);
+  rect(gx - 7, by + 32, 14, 5, PAL.goldMid);
+  rect(gx - 5, by + 33, 10, 2, PAL.goldBright);
+
+  // 3) 거대 가시 불방망이 머리 본체 (ink 외곽 + woodDark/woodMid 나무결 + goldMid 띠)
+  rect(gx - 19, by - 66, 38, 76, PAL.ink);
+  rect(gx - 16, by - 63, 32, 70, PAL.woodDark);
+  rect(gx - 13, by - 61, 18, 66, PAL.woodMid);
+  // 방망이 황금 띠 3단
+  rect(gx - 16, by - 56, 32, 5, PAL.goldMid);
+  rect(gx - 16, by - 32, 32, 5, PAL.goldMid);
+  rect(gx - 16, by - 8, 32, 5, PAL.goldMid);
+  rect(gx - 14, by - 55, 16, 2, PAL.goldBright);
+  rect(gx - 14, by - 31, 16, 2, PAL.goldBright);
+
+  // 4) 돌출 철/황금 가시 (좌·우 4쌍 + 상단 3개)
+  const spikeYs = [-58, -42, -26, -10];
+  for (let i = 0; i < spikeYs.length; i++) {
+    const sy = by + spikeYs[i];
+    // 왼쪽 가시
+    rect(gx - 26, sy - 3, 9, 8, PAL.ink);
+    rect(gx - 24, sy - 2, 7, 6, PAL.goldMid);
+    rect(gx - 24, sy - 1, 3, 3, PAL.goldBright);
+    // 오른쪽 가시
+    rect(gx + 17, sy - 3, 9, 8, PAL.ink);
+    rect(gx + 17, sy - 2, 7, 6, PAL.goldMid);
+    rect(gx + 21, sy - 1, 3, 3, PAL.goldBright);
+  }
+  // 상단 돌기 가시 3개
+  for (const oxSpike of [-12, -2, 8]) {
+    rect(gx + oxSpike - 1, by - 73, 6, 8, PAL.ink);
+    rect(gx + oxSpike, by - 72, 4, 6, PAL.goldMid);
+    rect(gx + oxSpike + 1, by - 72, 2, 3, PAL.goldBright);
+  }
+  // 중앙 타오르는 화염 코어 (전개 중 불타는 질감)
+  const flameShift = side * 2;
+  rect(gx - 8 + flameShift, by - 48, 16, 14, PAL.redMid);
+  rect(gx - 6 + flameShift, by - 46, 12, 10, PAL.redBright);
+  rect(gx - 3 + flameShift, by - 44 + (f ? -2 : 0), 6, 6, PAL.goldBright);
+}
+
+// ----- 산군 호랑이 공격 예고 (발톱 + 포효 파동), 패링 3칸 배지, 그로기 어지럼 별 -----
+function drawSangunParryPips(bx, topY) {
+  const filled = boss.phase === 'GROGGY' ? 3 : boss.parryCount;
+  const pipW = 16, pipH = 10, gap = 6;
+  const totalW = 3 * pipW + 2 * gap;
+  const startX = Math.round(bx - totalW / 2);
+  rect(startX - 5, topY - 3, totalW + 10, pipH + 6, PAL.ink);
+  rect(startX - 3, topY - 1, totalW + 6, pipH + 2, PAL.night);
+  for (let i = 0; i < 3; i++) {
+    const px = startX + i * (pipW + gap);
+    const active = i < filled;
+    rect(px, topY, pipW, pipH, active ? (boss.phase === 'GROGGY' ? PAL.goldBright : PAL.blueBright) : PAL.stoneDark);
+    if (active) {
+      rect(px + 2, topY + 2, pipW - 4, 3, PAL.flash);
+      rect(px + 2, topY + pipH - 3, pipW - 4, 2, PAL.goldMid);
+    } else {
+      rect(px + 2, topY + 2, pipW - 4, 2, PAL.stoneMid);
+    }
+  }
+}
+
+function drawSangunClawTelegraph(bx, by, dir, progress) {
+  const cx = Math.round(bx + dir * 82);
+  const cy = Math.round(by - 22 - Math.round(progress * 10));
+  const f = (S.tickCount >> 1) & 1;
+  const isFast = boss.strikeTempo === 'fast';
+  const isDelay = boss.strikeTempo === 'delay';
+
+  // 1) 포효 파동 (수축/팽창하는 단색 픽셀 충격파 링, 알파 금지)
+  const radOuter = Math.round(18 + (1 - progress) * 30);
+  const radInner = Math.max(10, radOuter - 10);
+  const ringCol = isFast ? (f ? PAL.blueBright : PAL.goldBright) : (f ? PAL.goldBright : PAL.redBright);
+  ctx.strokeStyle = PAL.ink; ctx.lineWidth = 6;
+  ctx.strokeRect(cx - radOuter, cy - radOuter, radOuter * 2, radOuter * 2);
+  ctx.strokeStyle = ringCol; ctx.lineWidth = 3;
+  ctx.strokeRect(cx - radOuter, cy - radOuter, radOuter * 2, radOuter * 2);
+  ctx.strokeStyle = isFast ? PAL.blueMid : PAL.redMid; ctx.lineWidth = 2;
+  ctx.strokeRect(cx - radInner, cy - radInner, radInner * 2, radInner * 2);
+
+  // 2) 호랑이 앞발 + 3가닥 날카로운 발톱 예고 궤적
+  const pawX = cx - 18, pawY = cy - 16;
+  rect(pawX - 2, pawY - 2, 40, 32, PAL.ink);
+  rect(pawX, pawY, 36, 28, isFast ? PAL.goldBright : PAL.goldMid);
+  rect(pawX + 2, pawY + 2, 32, 6, PAL.goldBright);
+  // 호랑이 줄무늬 (ink)
+  rect(pawX + 6, pawY + 9, 24, 3, PAL.ink);
+  rect(pawX + 10, pawY + 16, 18, 3, PAL.ink);
+
+  // 3가닥 발톱 할퀴기 아크 (공격 방향 안쪽으로 대각선 돌출)
+  for (let i = 0; i < 3; i++) {
+    const clX = cx - 12 + i * 11;
+    const clY = cy + 12 + (i === 1 ? 4 : 0);
+    const slashLen = 14 + Math.round(progress * 10);
+    for (let s = 0; s < 3; s++) {
+      const sx = clX - dir * s * 4;
+      const sy = clY + s * Math.round(slashLen / 3);
+      rect(sx - 2, sy - 1, 7, 7, PAL.ink);
+      rect(sx - 1, sy, 5, 5, s === 0 ? PAL.flash : (f ? PAL.goldBright : PAL.redBright));
+    }
+  }
+
+  // 2바퀴 템포 변주 예고 배지 (기습 / 엇박)
+  if (isFast || isDelay) {
+    const tagText = isFast ? '⚡ 기습!' : '⏳ 엇박!';
+    const tagBg = isFast ? PAL.blueMid : PAL.redMid;
+    rect(cx - 26, cy - 36, 52, 15, PAL.ink);
+    rect(cx - 24, cy - 34, 48, 11, tagBg);
+    ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PAL.goldBright;
+    ctx.fillText(tagText, cx, cy - 25);
+  }
+}
+
+function drawSangunDizzyStars(bx, by) {
+  const t = S.tickCount * 0.16;
+  const headY = by - 76;
+  // 타원 궤도 위 어지럼 픽셀 별 3개 (goldBright / flash / blueBright + ink 외곽선)
+  const starCols = [PAL.goldBright, PAL.flash, PAL.blueBright];
+  for (let i = 0; i < 3; i++) {
+    const ang = t + (i * Math.PI * 2) / 3;
+    const sx = Math.round(bx + Math.cos(ang) * 34);
+    const sy = Math.round(headY + Math.sin(ang) * 9);
+    const col = starCols[(i + ((S.tickCount >> 3) & 1)) % starCols.length];
+    rect(sx - 5, sy - 2, 10, 4, PAL.ink);
+    rect(sx - 2, sy - 5, 4, 10, PAL.ink);
+    rect(sx - 4, sy - 1, 8, 2, col);
+    rect(sx - 1, sy - 4, 2, 8, col);
+    rect(sx - 1, sy - 1, 2, 2, PAL.flash);
+  }
+  // 양옆 어지럼 땀방울 픽셀 틱
+  const bob = ((S.tickCount >> 2) & 1) ? -2 : 2;
+  rect(bx - 48, headY + 12 + bob, 4, 6, PAL.ink);
+  rect(bx - 47, headY + 13 + bob, 2, 4, PAL.blueBright);
+  rect(bx + 44, headY + 12 - bob, 4, 6, PAL.ink);
+  rect(bx + 45, headY + 13 - bob, 2, 4, PAL.blueBright);
+}
+
+function renderBombLordArena(bx, by, wf, ox, oy) {
+  const L = getBossLayout();
+  const { goodHalf, perfectHalf } = getBombZoneHalf();
+  const leftX = Math.round(W / 2 - BOMB_LORD_CFG.laneOffset + ox);
+  const rightX = Math.round(W / 2 + BOMB_LORD_CFG.laneOffset + ox);
+  const zoneY = Math.round(L.zoneY + oy);
+  const railTop = Math.round(L.spawnY + 8 + oy);
+  const blinkOn = S.tickCount % 10 < 5;
+
+  // 1) 좌/우 투척 레인 레일 + 점멸 타겟 존
+  [-1, 1].forEach((lane) => {
+    const lx = lane === -1 ? leftX : rightX;
+    const hasIncoming = boss.bombs.some((b) => b.state === 'incoming' && b.lane === lane);
+    const inZone = boss.bombs.some(
+      (b) => b.state === 'incoming' && b.lane === lane && Math.abs(b.y - L.zoneY) <= goodHalf
+    );
+    const flash = lane === -1 ? boss.zoneFlashL > 0 : boss.zoneFlashR > 0;
+
+    // 수직 레인 가이드 (단색 + 점선 틱, 반투명 없음)
+    const railH = Math.max(24, zoneY - railTop - goodHalf);
+    rect(lx - 20, railTop, 40, railH, PAL.night);
+    const railCol = hasIncoming ? (boss.enraged ? PAL.redBright : PAL.goldMid) : PAL.stoneDark;
+    for (let y = railTop + 6; y < zoneY - goodHalf; y += 14) {
+      rect(lx - 20, y, 2, 6, railCol);
+      rect(lx + 18, y, 2, 6, railCol);
+    }
+
+    // 타겟 존 본체
+    const zw = 56;
+    const zh = goodHalf * 2;
+    const zx = lx - zw / 2;
+    const zy = zoneY - goodHalf;
+    const borderCol = flash
+      ? PAL.flash
+      : inZone
+        ? (blinkOn ? PAL.greenBright : PAL.flash)
+        : S.feverTimer > 0
+          ? (blinkOn ? PAL.goldBright : PAL.redBright)
+          : (blinkOn ? PAL.blueBright : PAL.stoneDark);
+
+    rect(zx - 3, zy - 3, zw + 6, zh + 6, borderCol);
+    rect(zx, zy, zw, zh, flash ? PAL.goldMid : PAL.night);
+
+    // PERFECT 중앙 밴드
+    const ph = perfectHalf * 2;
+    const py = zoneY - perfectHalf;
+    rect(zx + 2, py, zw - 4, ph, inZone ? PAL.blueDark : PAL.ink);
+    rect(zx + 2, zoneY - 2, zw - 4, 4, S.feverTimer > 0 ? PAL.goldBright : (inZone ? PAL.greenBright : PAL.goldMid));
+    // PERFECT 코너 브래킷
+    rect(zx + 2, py, 8, 2, PAL.goldBright);
+    rect(zx + zw - 10, py, 8, 2, PAL.goldBright);
+    rect(zx + 2, py + ph - 2, 8, 2, PAL.goldBright);
+    rect(zx + zw - 10, py + ph - 2, 8, 2, PAL.goldBright);
+
+    // 하단 방향 키 표시 (바닥 금색 라인 아래 깔끔하게 배치)
+    ctx.font = "12px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.textAlign = 'center';
+    ctx.fillStyle = inZone ? PAL.greenBright : PAL.hanji;
+    ctx.fillText(lane === -1 ? '◀' : '▶', lx, Math.max(L.floorY + 18 + oy, zy + zh + 16));
+  });
+
+  // 2) 이무기 스프라이트 (본체 lit: false 유지, 피격 섬광 wf만 라이팅)
+  const skin = wf ? PAL.flash : (boss.enraged ? PAL.redBright : PAL.greenLight);
+  const skinShade = wf ? PAL.flash : (boss.enraged ? PAL.redMid : PAL.greenMid);
+  const vest = wf ? PAL.flash : PAL.woodDark;
+
+  // 분노 오라 스파크 (2바퀴 개전 즉시 분노 시 화염 아우라 한층 강화)
+  if (boss.enraged && !wf) {
+    const f = (S.tickCount >> 2) & 1;
+    const aCol = f ? PAL.redMid : PAL.redBright;
+    const aCore = f ? PAL.goldBright : PAL.goldMid;
+    rect(bx - 68, by - 78, 136, 6, aCol);
+    rect(bx - 74, by - 60, 6, 48, aCol);
+    rect(bx + 68, by - 60, 6, 48, aCol);
+    // 솟아오르는 분노 화염 스파크
+    for (let i = 0; i < 4; i++) {
+      const sx = bx - 54 + i * 36 + (f ? 2 : -2);
+      const sy = by - 84 - ((S.tickCount + i * 7) % 14);
+      rect(sx - 2, sy, 4, 8, i % 2 === 0 ? aCore : aCol);
+    }
+    if (boss.loop >= 1) {
+      rect(bx - 78, by - 46 + (f ? -4 : 4), 4, 24, aCore);
+      rect(bx + 74, by - 46 + (f ? 4 : -4), 4, 24, aCore);
+    }
+  }
+
+  const bombSlot = resolveBossSpriteSlot('bomb_lord');
+  const bossBottomOff = L.isPC ? 36 : 44;
+  let drewBombSprite = bombSlot >= 0 && drawWithPose(bx, by + bossBottomOff, getBossPose(), () => drawSpriteFrame('boss', bombSlot, bx, by + bossBottomOff, { w: L.bossSize, h: L.bossSize, whiteFlash: wf, lit: wf })); // 이무기 본체 lit: false 유지 (피격 섬광만 라이팅)
+
+  // 외부 시트 미로드 시 프로시저럴 이무기 폴백
+  if (!drewBombSprite) {
+    const bakedBombLord = bakeProceduralSprite(
+      boss.enraged ? 'proc_boss_bomb_lord_enraged' : 'proc_boss_bomb_lord',
+      76, 68,
+      (pRect) => {
+        const cx = 38, cy = 50;
+        const sk = boss.enraged ? PAL.redBright : PAL.greenLight;
+        const sh = boss.enraged ? PAL.redMid : PAL.greenMid;
+        // 뿔
+        pRect(cx - 32, cy - 44, 10, 14, PAL.ink);
+        pRect(cx - 30, cy - 42, 6, 10, PAL.goldMid);
+        pRect(cx + 22, cy - 44, 10, 14, PAL.ink);
+        pRect(cx + 24, cy - 42, 6, 10, PAL.goldMid);
+        // 몸통 & 비늘
+        pRect(cx - 28, cy - 13, 56, 31, PAL.ink);
+        pRect(cx - 26, cy - 11, 52, 27, PAL.woodDark);
+        pRect(cx - 24, cy + 1, 48, 5, PAL.goldDark);
+        pRect(cx - 3, cy, 6, 7, PAL.goldMid);
+        // 머리
+        pRect(cx - 23, cy - 35, 46, 26, PAL.ink);
+        pRect(cx - 21, cy - 33, 42, 22, sk);
+        pRect(cx - 21, cy - 17, 42, 6, sh);
+        // 눈 & 이빨
+        pRect(cx - 14, cy - 27, 9, 6, PAL.ink);
+        pRect(cx + 5, cy - 27, 9, 6, PAL.ink);
+        const eyeC = boss.enraged ? PAL.redMid : PAL.goldBright;
+        pRect(cx - 11, cy - 25, 4, 3, eyeC);
+        pRect(cx + 7, cy - 25, 4, 3, eyeC);
+        pRect(cx - 12, cy - 17, 24, 5, PAL.ink);
+        pRect(cx - 10, cy - 17, 4, 3, PAL.flash);
+        pRect(cx + 6, cy - 17, 4, 3, PAL.flash);
+      }
+    );
+    drewBombSprite = drawLitSprite(bakedBombLord, bx, by + 36, { scale: 2, whiteFlash: wf });
+  } else if (wf) {
+    rect(bx - 48, by - 30, 96, 8, PAL.flash);
+    rect(bx - 6, by - 70, 12, 88, PAL.flash);
+  }
+
+  if (!drewBombSprite) {
+    rect(bx - 56, by - 26, 112, 62, PAL.ink);
+    rect(bx - 52, by - 22, 104, 54, vest);
+    rect(bx - 46, by - 70, 92, 52, PAL.ink);
+    rect(bx - 42, by - 66, 84, 44, skin);
+    rect(bx - 42, by - 34, 84, 12, skinShade);
+  }
+
+  // 3) 날아오는 & 반사되는 여의주 불구슬들
+  boss.bombs.forEach((b) => drawBombSprite(b, ox, oy));
+
+  // 4) 상단 안내 바 (한국 설화 문구 통일)
+  const barBg = S.feverTimer > 0 ? PAL.redBright : (boss.enraged ? PAL.redMid : PAL.goldMid);
+  const barFg = (S.feverTimer > 0 || boss.enraged) ? PAL.flash : PAL.ink;
+  const barText = S.feverTimer > 0
+    ? '🌟 피버! 전 불구슬 영력화 · 타겟 존 1.3배!'
+    : boss.enraged
+      ? (boss.loop >= 1 ? '🔥 폭주 이무기! 고속 여의주 ◀ / ▶ 킥백!' : '🔥 이무기 분노! 2연속 불구슬 ◀ / ▶ 킥백!')
+      : '🐉 타겟 존에 맞춰 ◀ / ▶ 여의주 불구슬 킥백!';
+  rect(20, L.bannerY, W - 40, 24, PAL.ink);
+  rect(22, L.bannerY + 2, W - 44, 20, barBg);
+  ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.textAlign = 'center';
+  ctx.fillStyle = barFg;
+  ctx.fillText(barText, W / 2, L.bannerY + 16);
+}
+
+function drawBossArenaBackdrop(L) {
+  // 보스 아레나 전폭·전고 풀블리드 단청 전각 야경 배경 (32색 PAL · 어두운 명도 대역으로 보스/플레이어 가독성 유지)
+  const skyMidY = Math.round(L.hudBottom + (L.floorY - L.hudBottom) * 0.44);
+  const skyLowY = Math.round(L.hudBottom + (L.floorY - L.hudBottom) * 0.78);
+  rect(0, 0, W, skyMidY, PAL.ink);
+  rect(0, skyMidY, W, skyLowY - skyMidY, PAL.night);
+  rect(0, skyLowY, W, Math.max(0, L.floorY - skyLowY), PAL.blueDark);
+  // 경계 2px 픽셀 체커 디더 (반투명 없이 자연스러운 단청 야경 그라데이션)
+  for (let x = 0; x < W; x += 4) {
+    rect(x, skyMidY - 2, 2, 2, PAL.night);
+    rect(x + 2, skyMidY, 2, 2, PAL.ink);
+    rect(x, skyLowY - 2, 2, 2, PAL.blueDark);
+    rect(x + 2, skyLowY, 2, 2, PAL.night);
+  }
+  // 좌우 전각 기둥 프레임 (전투 중앙 레인을 가리지 않는 양 끝 12px)
+  const pillarW = L.isPC ? 14 : 10;
+  const pTop = L.hudBottom;
+  const pH = Math.max(0, L.floorY - pTop);
+  for (const side of [0, 1]) {
+    const px = side === 0 ? 0 : W - pillarW;
+    rect(px, pTop, pillarW, pH, PAL.woodDark);
+    rect(px + (side === 0 ? pillarW - 3 : 1), pTop, 2, pH, PAL.redDark);
+    rect(px, pTop, pillarW, 6, PAL.stoneDark);
+    rect(px, pTop + 6, pillarW, 2, PAL.goldDark);
+    rect(px, L.floorY - 12, pillarW, 12, PAL.stoneDark);
+    rect(px, L.floorY - 14, pillarW, 2, PAL.goldDark);
+  }
+  // 바닥 전폭 석재 타일 + 금황 테두리
+  rect(0, L.floorY, W, H - L.floorY, PAL.blueDark);
+  for (let y = L.floorY + 12; y < H; y += 16) {
+    rect(0, y, W, 2, PAL.night);
+  }
+  for (let x = 24; x < W; x += 48) {
+    rect(x, L.floorY + 2, 2, H - L.floorY - 2, PAL.night);
+  }
+  rect(0, L.floorY - 2, W, 4, PAL.goldMid);
+  rect(0, L.floorY + 2, W, 2, PAL.goldDark);
+}
+
+/** 금두꺼비 현재 시트 칸 선택 (상태 → 프레임) */
+function getToadFrame() {
+  if (S.state === 'BOSS_OUTRO') {
+    if (boss.outroResult === 'WIN') {
+      const total = 1.4, u = 1 - Math.max(0, boss.outroTimer) / total;
+      return TOAD_FRAME.ko[Math.min(3, Math.floor(u * 4.2))];
+    }
+    return TOAD_FRAME.roar;
+  }
+  if (S.state === 'BOSS_INTRO') return TOAD_FRAME.roar;
+  if (boss.jarBlockFlash > 0) return TOAD_FRAME.jarBlock;
+  if (boss.jarPhase === 'WARN') return TOAD_FRAME.jarRaise;
+  if (boss.jarPhase === 'GUARD') return boss.jarTimer < 0.35 ? TOAD_FRAME.jarStrain : TOAD_FRAME.jarHold;
+  if (boss.toadHurt > 0) return boss.toadHurtFrame;
+  if (boss.hp / boss.maxHp < 0.3 && ((S.tickCount >> 5) & 1)) return TOAD_FRAME.dizzy;
+  return TOAD_FRAME.idle;
+}
+
+function renderGoldToadArena(bx, footY, wf, L) {
+  const frame = getToadFrame();
+  if (S.state === 'BOSS_OUTRO') wf = false; // KO 연출은 흰 번쩍임 없이 프레임 그대로
+  const size = Math.round(L.bossSize * 1.1);
+  const drew = drawWithPose(bx, footY, getBossPose(), () => drawSpriteFrame('boss_toad', frame, bx, footY, { w: size, h: size, whiteFlash: wf, lit: wf }));
+  if (!drew) {
+    // 시트 미로드 폴백: 금두꺼비 실루엣
+    rect(bx - 50, footY - 70, 100, 70, PAL.ink);
+    rect(bx - 46, footY - 66, 92, 62, wf ? PAL.flash : PAL.goldMid);
+    rect(bx - 30, footY - 40, 60, 30, PAL.goldBright);
+    rect(bx - 28, footY - 60, 10, 10, PAL.ink); rect(bx + 18, footY - 60, 10, 10, PAL.ink);
+  }
+  if (S.state !== 'BOSS_FIGHT') return;
+  const by = footY - Math.round(size * 0.55);
+  if (boss.jarPhase === 'WARN') {
+    rect(24, L.bannerY + 2, W - 48, 24, PAL.ink);
+    rect(26, L.bannerY + 4, W - 52, 20, PAL.redBright);
+    ctx.font = "12px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.flash;
+    ctx.fillText(boss.jarShortWarn ? '⚡ 항아리 기습! 손 멈춰!' : '⚠ 항아리 든다! 손 멈춰!', W / 2, L.bannerY + 18);
+    if (S.tickCount % 6 < 3) { rect(bx - 4, by - 56, 8, 18, PAL.redBright); rect(bx - 4, by - 34, 8, 6, PAL.redBright); }
+  } else if (boss.jarPhase === 'GUARD') {
+    rect(20, L.bannerY + 2, W - 40, 24, PAL.ink);
+    rect(22, L.bannerY + 4, W - 44, 20, PAL.woodDark);
+    ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;
+    ctx.fillText(`🏺 항아리 방어 ${Math.max(0, boss.jarTimer).toFixed(1)}s · 치면 막힘!`, W / 2, L.bannerY + 18);
+  } else {
+    rect(24, L.bannerY + 2, W - 48, 24, PAL.ink);
+    rect(26, L.bannerY + 4, W - 52, 20, PAL.stoneDark);
+    ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;
+    const next = boss.lastInputDir === -1 ? '▶' : boss.lastInputDir === 1 ? '◀' : '◀▶';
+    ctx.fillText(`🐸 번갈아 치기 1.3x · 다음 ${next}`, W / 2, L.bannerY + 18);
+  }
+}
+
+function renderBossArena() {
+  const L = getBossLayout();
+  const ox = Math.round(S.cam.punchX + (S.cam.shake > 0 ? (Math.random() - 0.5) * S.cam.shake : 0));
+  const oy = Math.round(S.cam.punchY + (S.cam.shake > 0 ? (Math.random() - 0.5) * S.cam.shake : 0));
+
+  drawBossArenaBackdrop(L);
+
+  const bx = W / 2 + ox + (boss.hurtShake > 0 ? (S.tickCount % 2 === 0 ? 4 : -4) : 0);
+  const by = Math.round(boss.dropY) + oy;
+  const wf = boss.whiteFlash > 0;
+  const bossBottomOff = L.isPC ? 36 : 44;
+
+  // 보스 아레나 실시간 2D 점광원 수집 (확대된 아레나·보스·히어로 스케일에 맞춰 lightScale 반영)
+  Lighting.beginFrame(L.lightScale);
+  if (boss.type === 'bomb_lord') {
+    const flicker = ((S.tickCount >> 2) & 1) ? 0.18 : 0;
+    Lighting.addLight(bx, by - 20, boss.enraged ? 185 : 135, (boss.enraged ? 1.45 : 0.92) + flicker, 'warm', 44);
+    if (boss.throwAnimTimer > 0 && boss.throwAnimDir !== 0) {
+      Lighting.addLight(bx + boss.throwAnimDir * 68, by - 16, 125, 1.5, 'warm', 36);
+    }
+    for (let i = 0; i < boss.bombs.length; i++) {
+      const b = boss.bombs[i];
+      Lighting.addLight(
+        b.x + ox, b.y + oy - 10,
+        b.isGold ? 150 : 120,
+        (b.isGold ? 1.7 : 1.35) + flicker,
+        b.isGold ? 'cool' : 'warm', 36
+      );
+    }
+  } else if (boss.type === 'gold_toad') {
+    Lighting.addLight(bx, by - 10, 120, 0.9, 'warm', 40);                // 금두꺼비 금빛 은은한 광택
+    if (boss.jarPhase !== 'IDLE') Lighting.addLight(bx - 40, by - 6, 120, 1.25, 'warm', 34);
+  } else if (boss.type === 'iron_giant') {
+    if (boss.guardSide !== 0) {
+      Lighting.addLight(bx + boss.guardSide * 78, by - 16, 150, 1.45, 'warm', 38);
+    } else if (boss.guardWarnTimer > 0 && boss.guardWarnSide !== 0) {
+      Lighting.addLight(bx + boss.guardWarnSide * 78, by - 16, 130, 1.35, 'warm', 38);
+    }
+  } else if (boss.phase === 'GROGGY') {
+    Lighting.addLight(bx, by - 20, 155, 1.2, 'warm', 42);
+  } else if (boss.telegraphTimer > 0) {
+    Lighting.addLight(bx + boss.attackDir * 86, by - 24, 135, 1.35, boss.strikeTempo === 'fast' ? 'cool' : 'warm', 38);
+  }
+  if (S.feverTimer > 0) {
+    Lighting.addLight(W / 2 + ox, L.heroY - 24 + oy, 180, 1.65, 'warm', 44);
+  }
+  if (boss.lightningBoltTimer > 0) {
+    Lighting.addLight(bx, by - 16, 210, 2.1, 'cool', 46);
+  }
+  Lighting.applyFlashes(ox, oy, false);
+
+  if (boss.type === 'gold_toad') {
+    renderGoldToadArena(bx, by + bossBottomOff, wf, L);
+  } else if (boss.type === 'iron_giant') {
+    const giantSlot = resolveBossSpriteSlot('iron_giant');
+    let drewGiant = giantSlot >= 0 && drawWithPose(bx, by + bossBottomOff, getBossPose(), () => drawSpriteFrame('boss', giantSlot, bx, by + bossBottomOff, { w: L.bossSize, h: L.bossSize, whiteFlash: wf }));
+    if (!drewGiant) {
+      const cracked = boss.armorStage >= 2 ? 1 : 0;
+      const bakedGiant = bakeProceduralSprite(`proc_boss_iron_giant_${cracked}`, 68, 72, (pRect) => {
+        const bodyC = cracked ? PAL.redMid : PAL.stoneLight;
+        pRect(0, 16, 68, 56, PAL.ink);
+        pRect(2, 18, 64, 52, bodyC);
+        pRect(18, 1, 32, 17, bodyC);
+        pRect(24, 8, 20, 4, PAL.ink);
+        pRect(27, 9, 4, 2, PAL.redMid);
+        pRect(37, 9, 4, 2, PAL.redMid);
+      });
+      drewGiant = drawLitSprite(bakedGiant, bx, by + bossBottomOff, { scale: 2, whiteFlash: wf });
+    } else if (wf) {
+      rect(bx - 52, by - 34, 104, 8, PAL.flash);
+      rect(bx - 6, by - 76, 12, 92, PAL.flash);
+    }
+    if (!drewGiant) {
+      const bc = wf ? PAL.flash : boss.armorStage >= 2 ? PAL.redMid : PAL.stoneLight;
+      rect(bx - 68, by - 76, 136, 112, PAL.ink);
+      rect(bx - 64, by - 72, 128, 104, bc);
+      rect(bx - 32, by - 106, 64, 34, bc);
+      rect(bx - 20, by - 92, 40, 8, PAL.ink);
+      rect(bx - 14, by - 90, 8, 4, PAL.redMid); rect(bx + 6, by - 90, 8, 4, PAL.redMid);
+    }
+
+    // 불방망이 전개 예고 (가시 불방망이 + 화염 예고 도형)
+    if (boss.guardWarnTimer > 0 && boss.guardWarnSide !== 0) {
+      const wx = bx + boss.guardWarnSide * 78;
+      drawDokkaebiFireClubWarn(wx, by, false);
+      rect(24, L.bannerY + 2, W - 48, 24, PAL.redBright);
+      ctx.font = "12px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.flash;
+      ctx.fillText(boss.guardWarnSide === -1 ? '⚠ 왼쪽 불방망이 예고!' : '⚠ 오른쪽 불방망이 예고!', W / 2, L.bannerY + 18);
+    }
+
+    // 전개된 가시 불방망이 + 2바퀴 반대 전환 예고 + 열린 약점 방향 표시
+    if (boss.guardSide !== 0) {
+      const gx = bx + boss.guardSide * 78;
+      drawDokkaebiFireClub(gx, by, boss.guardSide);
+
+      if (boss.guardFlipWarnTimer > 0) {
+        // 2바퀴 빠른 반대 전환 화염 예고
+        const flipX = bx - boss.guardSide * 78;
+        drawDokkaebiFireClubWarn(flipX, by, true);
+        rect(20, L.bannerY + 2, W - 40, 24, PAL.redMid);
+        ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;
+        ctx.fillText('🔥 불방망이 기습 반대 전환 예고!', W / 2, L.bannerY + 18);
+      } else {
+        // 열린 약점 방향 1.2x 하이라이트
+        const openX = bx - boss.guardSide * 86;
+        const pulseCol = S.tickCount % 8 < 4 ? PAL.greenBright : PAL.goldBright;
+        rect(openX - 24, by - 26, 48, 22, PAL.ink);
+        rect(openX - 22, by - 24, 44, 18, pulseCol);
+        ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.ink;
+        ctx.fillText(boss.guardSide === -1 ? '약점 ▶' : '◀ 약점', openX, by - 11);
+
+        rect(20, L.bannerY + 2, W - 40, 24, PAL.goldMid);
+        ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.ink;
+        ctx.fillText(
+          boss.guardSide === -1 ? '🔥 왼쪽 불방망이! ▶ 오른쪽 약점(1.2x)!' : '🔥 오른쪽 불방망이! ◀ 왼쪽 약점(1.2x)!',
+          W / 2, L.bannerY + 18
+        );
+      }
+    }
+  } else if (boss.type === 'bomb_lord') {
+    renderBombLordArena(bx, by, wf, ox, oy);
+  } else {
+    // 산군 호랑이 (slime_king)
+    const isG = boss.phase === 'GROGGY';
+    const bc = wf ? PAL.flash : isG ? PAL.goldMid : PAL.goldDark;
+    const slimeSlot = resolveBossSpriteSlot('slime_king');
+    let drewSlime = slimeSlot >= 0 && drawWithPose(bx, by + bossBottomOff - 2, getBossPose(), () => drawSpriteFrame('boss', slimeSlot, bx, by + bossBottomOff - 2, { w: L.bossSize, h: L.bossSize, whiteFlash: wf }));
+    if (!drewSlime) {
+      const bakedSlime = bakeProceduralSprite(isG ? 'proc_boss_sangun_groggy' : 'proc_boss_sangun', 64, 60, (pRect) => {
+        const bodyC = isG ? PAL.goldBright : PAL.goldMid;
+        pRect(20, 0, 24, 13, PAL.goldDark);
+        pRect(0, 12, 64, 47, PAL.ink);
+        pRect(2, 14, 60, 43, bodyC);
+        pRect(19, 30, 6, 6, PAL.ink);
+        pRect(39, 30, 6, 6, PAL.ink);
+      });
+      drewSlime = drawLitSprite(bakedSlime, bx, by + bossBottomOff - 2, { scale: 2, whiteFlash: wf });
+    } else if (wf) {
+      rect(bx - 48, by - 28, 96, 8, PAL.flash);
+      rect(bx - 6, by - 68, 12, 84, PAL.flash);
+    }
+    if (!drewSlime) {
+      rect(bx - 64, by - 60, 128, 94, PAL.ink);
+      rect(bx - 60, by - 56, 120, 86, bc);
+      rect(bx - 26, by - 24, 12, 12, PAL.ink); rect(bx + 14, by - 24, 12, 12, PAL.ink);
+    }
+
+    // 패링 3칸 진행 배지 (상단 안내 바 바로 아래 배치)
+    drawSangunParryPips(W / 2, L.bannerY + 30);
+
+    // 패링 성공 시 금빛·청광 반격 십자 섬광 오버레이
+    if (boss.parryFlashTimer > 0) {
+      const pfCol = (boss.parryFlashTimer & 1) ? PAL.goldBright : PAL.blueBright;
+      const pfLen = 28 + boss.parryFlashTimer * 4;
+      rect(bx - pfLen, by - 14, pfLen * 2, 4, pfCol);
+      rect(bx - 2, by - 14 - Math.round(pfLen * 0.6), 4, Math.round(pfLen * 1.2), PAL.flash);
+    }
+
+    if (boss.phase === 'PARRY' && boss.telegraphTimer > 0) {
+      const progress = Math.max(0, Math.min(1, 1 - boss.telegraphTimer / Math.max(0.01, boss.telegraphMax)));
+      drawSangunClawTelegraph(bx, by, boss.attackDir, progress);
+      const rem = Math.max(1, 3 - boss.parryCount);
+      const tempoPrefix = boss.strikeTempo === 'fast' ? '⚡기습! ' : (boss.strikeTempo === 'delay' ? '⏳엇박! ' : '🐯 ');
+      const bannerBg = boss.strikeTempo === 'fast' ? PAL.blueMid : PAL.redMid;
+      rect(20, L.bannerY + 2, W - 40, 24, PAL.ink);
+      rect(22, L.bannerY + 4, W - 44, 20, bannerBg);
+      ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.flash;
+      ctx.fillText(
+        boss.attackDir === -1 ? `${tempoPrefix}◀ 왼쪽 발톱 패링! (남은 ${rem}회)` : `${tempoPrefix}▶ 오른쪽 발톱 패링! (남은 ${rem}회)`,
+        W / 2, L.bannerY + 18
+      );
+    } else if (isG) {
+      drawSangunDizzyStars(bx, by);
+      rect(20, L.bannerY + 2, W - 40, 24, PAL.ink);
+      rect(22, L.bannerY + 4, W - 44, 20, PAL.goldMid);
+      ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.ink;
+      ctx.fillText(`💫 산군 그로기 ${boss.groggyTimer.toFixed(1)}s · 양쪽 광속 연타!`, W / 2, L.bannerY + 18);
+    } else {
+      const rem = Math.max(1, 3 - boss.parryCount);
+      rect(24, L.bannerY + 2, W - 48, 24, PAL.ink);
+      rect(26, L.bannerY + 4, W - 52, 20, PAL.stoneDark);
+      ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;
+      ctx.fillText(`🐯 호랑이 발톱 대기 · 그로기까지 패링 ${rem}회`, W / 2, L.bannerY + 18);
+    }
+  }
+
+  if (boss.lightningBoltTimer > 0) rect(bx - 10, L.hudBottom, 20, Math.max(40, by - L.hudBottom + 24), PAL.blueBright);
+  drawRaymanHero(W / 2 + ox, L.heroY + oy, L.heroScale);
+  if (boss.stunTimer > 0) {
+    const sx = W / 2 + ox + (S.tickCount % 4 < 2 ? -3 : 3);
+    const stunY = L.heroY - Math.round(52 * L.heroScale) + oy;
+    rect(sx - 26, stunY, 52, 14, PAL.ink);
+    rect(sx - 24, stunY + 2, 48, 10, PAL.redMid);
+    ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.flash;
+    ctx.fillText('STUN!', sx, stunY + 10);
+  }
+  drawShieldShards(ox, oy);
+  PixelFX.render(ox, oy);
+  LightningDashFX.draw(ox, oy);
+  BulletImpactFX.drawScreen(ox, oy);
+
+  // Boss HUD (Safe Area 상단 여백 + PC 480×360 컴팩트 바 대응)
+  const ht = L.hudTop;
+  const pc = L.isPC;
+  if (ht > 0) rect(0, 0, W, ht, PAL.ink);
+  rect(0, ht, W, L.hudH, PAL.ink); rect(0, ht + L.hudH, W, 2, PAL.redMid);
+  ctx.font = pc ? "10px 'SBEmoji12', 'DazelDS15', monospace" : "11px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.textAlign = 'left'; ctx.fillStyle = PAL.goldBright;
+  ctx.fillText(`👹 ${boss.name}`, 12, ht + (pc ? 13 : 16));
+  ctx.textAlign = 'right'; ctx.fillText(`HP ${Math.ceil(boss.hp)}/${boss.maxHp}`, W - 12, ht + (pc ? 13 : 16));
+  const hpY = ht + (pc ? 17 : 22), hpH = pc ? 10 : 14;
+  const tmY = ht + (pc ? 30 : 42), tmH = pc ? 6 : 9;
+  const infoY = ht + (pc ? 49 : 65);
+  rect(12, hpY, W - 24, hpH, PAL.night);
+  rect(12, hpY, Math.max(0, Math.round((boss.hp / boss.maxHp) * (W - 24))), hpH, PAL.redMid);
+  rect(12, tmY, W - 24, tmH, PAL.night);
+  rect(12, tmY, Math.max(0, Math.round((Math.max(0, boss.timeLeft) / boss.maxTime) * (W - 24))), tmH, PAL.blueBright);
+  ctx.textAlign = 'left'; ctx.fillStyle = PAL.flash; ctx.fillText(`⏱ ${Math.max(0, boss.timeLeft).toFixed(1)}s`, 12, infoY);
+  const shieldBreaking = S.shieldBreakTimer > 0;
+  const shieldLabel = S.shieldStacks === 0 && (S.hadShield || shieldBreaking)
+    ? '🛡️0 소진!'
+    : `🛡️${S.shieldStacks}`;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = shieldBreaking ? (S.tickCount % 6 < 3 ? PAL.flash : PAL.redMid) : (S.shieldStacks === 0 ? PAL.stoneMid : PAL.blueBright);
+  const rightHud = boss.type === 'bomb_lord'
+    ? `${shieldLabel} · 킥백 ${boss.kickStreak}연속`
+    : boss.type === 'slime_king'
+      ? `${shieldLabel} · 패링 ${boss.phase === 'GROGGY' ? '3/3' : `${boss.parryCount}/3`}`
+      : `${shieldLabel} · HITS ${boss.hitCount}`;
+  ctx.fillText(rightHud, W - 12, infoY);
+
+  if (pc) {
+    // PC 전용 하단 모서리 초소형 픽셀 키 가이드
+    const ky = H - 18;
+    rect(8, ky, 134, 13, PAL.ink);
+    rect(9, ky + 1, 132, 11, PAL.night);
+    ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.textAlign = 'left';
+    ctx.fillStyle = PAL.stoneLight;
+    ctx.fillText('◀/▶ · A/D  ATTACK / PARRY', 13, ky + 9);
+  }
+  drawBannerAndBorder();
+  if (S.state === 'BOSS_INTRO') {
+    const blink = S.tickCount % 6 < 3;
+    const bandY = L.cutinY;
+    const bandH = L.cutinH;
+    // 외곽 픽셀 테두리 + 상/하 스크롤 경고 스트라이프 (32색 PAL 엄수)
+    rect(0, bandY - 10, W, bandH + 20, PAL.ink);
+    const shift = (S.tickCount * 4) % 24;
+    for (let sx = -24; sx < W + 24; sx += 24) {
+      rect(sx + shift, bandY - 8, 12, 6, PAL.goldMid);
+      rect(sx - shift + 24, bandY + bandH + 2, 12, 6, PAL.goldMid);
+    }
+    rect(0, bandY, W, bandH, blink ? PAL.redMid : PAL.redDark);
+    rect(0, bandY + 4, W, 3, blink ? PAL.flash : PAL.goldBright);
+    rect(0, bandY + bandH - 7, W, 3, blink ? PAL.flash : PAL.goldBright);
+
+    // 굵은 WARNING!! + 보스 이름 픽셀 컷인
+    ctx.font = pc ? "18px 'SBEmoji12', 'DazelDS15', monospace" : "22px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PAL.ink;
+    ctx.fillText('⚠ WARNING!!', W / 2 + 2, bandY + (pc ? 32 : 42));
+    ctx.fillStyle = blink ? PAL.flash : PAL.goldBright;
+    ctx.fillText('⚠ WARNING!!', W / 2, bandY + (pc ? 30 : 40));
+
+    ctx.font = pc ? "13px 'SBEmoji12', 'DazelDS15', monospace" : "15px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.fillStyle = PAL.ink;
+    ctx.fillText(boss.name, W / 2 + 1, bandY + (pc ? 55 : 71));
+    ctx.fillStyle = PAL.goldBright;
+    ctx.fillText(boss.name, W / 2, bandY + (pc ? 54 : 70));
+
+    if (boss.introSub) {
+      ctx.font = pc ? "10px 'SBEmoji12', 'DazelDS15', monospace" : "11px 'SBEmoji12', 'DazelDS15', monospace";
+      ctx.fillStyle = PAL.flash;
+      ctx.fillText(boss.introSub, W / 2, bandY + (pc ? 75 : 95));
+    }
+  }
+  drawFeverFrame();
+}
+
+// =====================================================================
+// 11B. 보스 문턱 대기용 미니 보스 외형 명세 및 2프레임 대기 렌더러 (32색 단청 PAL)
+// =====================================================================
+const MINI_BOSS_SPECS = {
+  iron_giant: { body: PAL.redMid, accent: PAL.goldMid, eye: PAL.goldBright, crown: PAL.woodMid },
+  slime_king: { body: PAL.goldMid, accent: PAL.goldBright, eye: PAL.ink, crown: PAL.goldDark },
+  bomb_lord:  { body: PAL.greenLight, accent: PAL.woodDark, eye: PAL.goldBright, crown: PAL.goldMid },
+  gold_toad:  { body: PAL.goldMid, accent: PAL.redMid, eye: PAL.ink, crown: PAL.night },
+};
+
+function shouldShowWaitingMiniBoss(gateFloor) {
+  if (!gateFloor || gateFloor <= 0) return false;
+  if (S.state === 'BOSS_INTRO' || S.state === 'BOSS_FIGHT' || S.state === 'BOSS_OUTRO') return false;
+  if (gateFloor < S.nextBossFloor) return false;
+  if (boss.engagedGateFloor === gateFloor) return false;
+  return S.floor < gateFloor;
+}
+
+function drawWaitingMiniBoss(bossType, sx, sy, tickCount = S.tickCount) {
+  const f = (tickCount >> 4) & 1; // 2프레임 대기 모션 (통통 튀기 / 불방망이·여의주 흔들기)
+  const cx = Math.round(sx);
+  const by = Math.round(sy - 1);
+  if (bossType === 'gold_toad') {
+    // 문턱 대기 금두꺼비: 대기 칸 + 통통 숨쉬기 (2프레임)
+    if (drawSpriteFrame('boss_toad', f ? TOAD_FRAME.idle : TOAD_FRAME.roar, cx, by + 2, { scale: 1, lit: false })) return;
+    rect(cx - 16, by - 22, 32, 22, PAL.ink); rect(cx - 14, by - 20, 28, 18, PAL.goldMid);
+    rect(cx - 10, by - 18, 4, 4, PAL.ink); rect(cx + 6, by - 18, 4, 4, PAL.ink);
+    return;
+  }
+  const bossSlot = resolveBossSpriteSlot(bossType);
+  if (bossSlot >= 0 && drawSpriteFrame('boss', bossSlot, cx, by + 2 + (f ? -2 : 0), { scale: 1, lit: bossType !== 'bomb_lord' })) {
+    return;
+  }
+
+  // 외부 시트 미로드 시 노말 맵 베이킹 미니 보스 + 던전 횃불 광원 실시간 반사
+  const bakedMini = bakeProceduralSprite(`proc_mini_${bossType}_${f}`, 44, 42, (pRect) => {
+    const mx = 22, my = 40;
+    if (bossType === 'iron_giant') {
+      const bob = f ? -2 : 0;
+      const clubLift = f ? -4 : 0;
+      pRect(mx - 12, my - 22 + bob, 24, 22, PAL.ink);
+      pRect(mx - 10, my - 20 + bob, 20, 18, PAL.redMid);
+      pRect(mx - 8, my - 18 + bob, 16, 4, PAL.redBright);
+      pRect(mx - 8, my - 29 + bob, 16, 9, PAL.ink);
+      pRect(mx - 6, my - 27 + bob, 12, 7, PAL.redMid);
+      pRect(mx - 4, my - 24 + bob, 3, 2, PAL.goldBright);
+      pRect(mx + 1, my - 24 + bob, 3, 2, PAL.goldBright);
+      // 소형 가시 불방망이
+      pRect(mx + 9, my - 22 + clubLift, 9, 18, PAL.ink);
+      pRect(mx + 10, my - 21 + clubLift, 7, 14, PAL.woodMid);
+      pRect(mx + 11, my - 18 + clubLift, 5, 3, PAL.goldMid);
+      pRect(mx + 11, my - 24 + clubLift, 5, 4, f ? PAL.goldBright : PAL.redBright);
+      pRect(mx - 16, my - 14 - bob, 6, 7, PAL.ink);
+      pRect(mx - 15, my - 13 - bob, 4, 5, PAL.redMid);
+    } else if (bossType === 'bomb_lord') {
+      const bob = f ? -2 : 0;
+      const armLift = f ? -5 : 0;
+      pRect(mx - 11, my - 14 + bob, 22, 14, PAL.ink);
+      pRect(mx - 9, my - 12 + bob, 18, 10, PAL.woodDark);
+      pRect(mx - 8, my - 7 + bob, 16, 3, PAL.goldDark);
+      pRect(mx - 2, my - 7 + bob, 4, 3, PAL.goldMid);
+      pRect(mx - 10, my - 26 + bob, 20, 14, PAL.ink);
+      pRect(mx - 8, my - 24 + bob, 16, 10, PAL.greenLight);
+      pRect(mx - 8, my - 17 + bob, 16, 3, PAL.greenMid);
+      pRect(mx - 6, my - 22 + bob, 4, 3, PAL.ink);
+      pRect(mx + 2, my - 22 + bob, 4, 3, PAL.ink);
+      pRect(mx - 5, my - 21 + bob, 2, 2, PAL.goldBright);
+      pRect(mx + 3, my - 21 + bob, 2, 2, PAL.goldBright);
+      // 미니 여의주 불구슬
+      const bbx = mx + 12, bby = my - 22 + armLift;
+      pRect(bbx - 5, bby - 5, 10, 10, PAL.ink);
+      pRect(bbx - 4, bby - 4, 8, 8, PAL.redBright);
+      pRect(bbx - 2, bby - 2, 4, 4, f ? PAL.flash : PAL.goldBright);
+    } else {
+      const bob = f ? -3 : 0;
+      const w = f ? 22 : 26;
+      const h = f ? 18 : 15;
+      const halfW = Math.floor(w / 2);
+      pRect(mx - halfW - 2, my - h - 2 + bob, w + 4, h + 4, PAL.ink);
+      pRect(mx - halfW, my - h + bob, w, h, PAL.goldMid);
+      pRect(mx - halfW + 2, my - h + 2 + bob, w - 4, 4, PAL.goldBright);
+      pRect(mx - 6, my - h + 6 + bob, 3, 4, PAL.ink);
+      pRect(mx + 3, my - h + 6 + bob, 3, 4, PAL.ink);
+      const lY = my - 10 + (f ? -4 : 1);
+      const rY = my - 10 + (f ? 1 : -4);
+      pRect(mx - halfW - 7, lY - 3, 7, 7, PAL.ink);
+      pRect(mx - halfW - 6, lY - 2, 5, 5, PAL.goldMid);
+      pRect(mx + halfW, rY - 3, 7, 7, PAL.ink);
+      pRect(mx + halfW + 1, rY - 2, 5, 5, PAL.goldMid);
+    }
+  });
+  if (drawLitSprite(bakedMini, cx, by + 2, { scale: 1 })) return;
+
+  if (bossType === 'iron_giant') {
+    const bob = f ? -2 : 0;
+    const clubLift = f ? -4 : 0;
+    rect(cx - 12, by - 22 + bob, 24, 22, PAL.ink);
+    rect(cx - 10, by - 20 + bob, 20, 18, PAL.redMid);
+    rect(cx - 8, by - 18 + bob, 16, 4, PAL.redBright);
+    rect(cx - 8, by - 29 + bob, 16, 9, PAL.ink);
+    rect(cx - 6, by - 27 + bob, 12, 7, PAL.redMid);
+    rect(cx - 4, by - 24 + bob, 3, 2, PAL.goldBright);
+    rect(cx + 1, by - 24 + bob, 3, 2, PAL.goldBright);
+    // 오른쪽 소형 불방망이 흔들기 (2프레임)
+    rect(cx + 9, by - 22 + clubLift, 9, 18, PAL.ink);
+    rect(cx + 10, by - 21 + clubLift, 7, 14, PAL.woodMid);
+    rect(cx + 11, by - 18 + clubLift, 5, 3, PAL.goldMid);
+    rect(cx + 11, by - 24 + clubLift, 5, 4, f ? PAL.goldBright : PAL.redBright);
+    rect(cx - 16, by - 14 - bob, 6, 7, PAL.ink);
+    rect(cx - 15, by - 13 - bob, 4, 5, PAL.redMid);
+    return;
+  }
+
+  if (bossType === 'bomb_lord') {
+    const bob = f ? -2 : 0;
+    const armLift = f ? -5 : 0;
+    rect(cx - 11, by - 14 + bob, 22, 14, PAL.ink);
+    rect(cx - 9, by - 12 + bob, 18, 10, PAL.woodDark);
+    rect(cx - 10, by - 26 + bob, 20, 14, PAL.ink);
+    rect(cx - 8, by - 24 + bob, 16, 10, PAL.greenLight);
+    rect(cx - 8, by - 17 + bob, 16, 3, PAL.greenMid);
+    rect(cx - 5, by - 21 + bob, 2, 2, PAL.goldBright);
+    rect(cx + 3, by - 21 + bob, 2, 2, PAL.goldBright);
+    const bx = cx + 12, bby = by - 22 + armLift;
+    rect(bx - 5, bby - 5, 10, 10, PAL.ink);
+    rect(bx - 4, bby - 4, 8, 8, PAL.redBright);
+    rect(bx - 2, bby - 2, 4, 4, f ? PAL.flash : PAL.goldBright);
+    return;
+  }
+
+  // 산군 호랑이 폴백: 2프레임 대기
+  const bob = f ? -3 : 0;
+  const w = f ? 22 : 26;
+  const h = f ? 18 : 15;
+  const halfW = Math.floor(w / 2);
+  rect(cx - halfW - 2, by - h - 2 + bob, w + 4, h + 4, PAL.ink);
+  rect(cx - halfW, by - h + bob, w, h, PAL.goldMid);
+  rect(cx - halfW + 2, by - h + 2 + bob, w - 4, 4, PAL.goldBright);
+  rect(cx - 6, by - h + 6 + bob, 3, 4, PAL.ink);
+  rect(cx + 3, by - h + 6 + bob, 3, 4, PAL.ink);
+  const lY = by - 10 + (f ? -4 : 1);
+  const rY = by - 10 + (f ? 1 : -4);
+  rect(cx - halfW - 7, lY - 3, 7, 7, PAL.ink);
+  rect(cx - halfW - 6, lY - 2, 5, 5, PAL.goldMid);
+  rect(cx + halfW, rY - 3, 7, 7, PAL.ink);
+  rect(cx + halfW + 1, rY - 2, 5, 5, PAL.goldMid);
+}
+
+export {
+  MINI_BOSS_SPECS,
+  boss,
+  drawWaitingMiniBoss,
+  exitBossToStairs,
+  finishBossStage,
+  getBossLayout,
+  handleBossInput,
+  renderBossArena,
+  shouldShowWaitingMiniBoss,
+  startBossStage,
+  updateBossFight,
+};

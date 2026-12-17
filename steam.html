@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STEP BREAKER — Steam CENTERED_WINGS 프로토타입 (비공개 검증용)</title>
+<!-- 테마(요괴 기숙사 가안)는 미확정 플레이스홀더. 실제 게임 코드는 src/*.js 복사본, 패치는 game.js 1줄. -->
+<style>
+    @font-face {
+      font-family: 'DazelDS15';
+      src: url('./assets/fonts/dazelDS15.woff2') format('woff2');
+      font-weight: 400; font-style: normal; font-display: swap;
+    }
+    @font-face {
+      font-family: 'SBEmoji12';
+      src: url('./assets/fonts/SBEmoji12.woff2') format('woff2');
+      font-weight: 400; font-style: normal; font-display: swap;
+      /* 이모지·기호만 이 폰트로 (글자는 다젤) */
+      unicode-range: U+00A9, U+00AE, U+203C, U+2049, U+2122, U+2139, U+231A-231B, U+2328, U+23CF, U+23E9-23FA, U+24C2,
+        U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935, U+2B05-2B07, U+2B1B-2B1C, U+2B50, U+2B55,
+        U+3030, U+303D, U+3297, U+3299, U+FE0F, U+200D, U+1F000-1FAFF;
+    }
+    button { font-family: inherit; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; background: #0B0B14; color: #DDD7C5;
+      font-family: 'SBEmoji12', 'DazelDS15', 'SUIT', sans-serif;
+      font-synthesis: none; /* 단일 굵기 픽셀 폰트의 가짜 굵게·기울임 방지 */
+      width: 100dvw; height: 100dvh; overflow: hidden;
+    }
+    .mono, .pixel-font { font-family: 'SBEmoji12', 'DazelDS15', monospace; }
+    .safe-area-probe {
+      position: fixed; top: 0; left: 0; width: 0; height: 0; pointer-events: none; visibility: hidden;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .app-shell {
+      width: 100dvw; height: 100dvh; margin: 0;
+      padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+      display: flex; flex-direction: column; align-items: stretch; gap: 0;
+      background: #0B0B14; overflow: hidden;
+    }
+    .top-bar {
+      width: 100%; flex: 0 0 auto; z-index: 45;
+      display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+      padding: 3px 8px;
+      background: #0B0B14; border-bottom: 2px solid #1C346E;
+    }
+    .top-bar-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .brand-dot { width: 10px; height: 10px; background: #F0643C; border: 2px solid #FFFBF0; display: inline-block; flex-shrink: 0; }
+    .brand h1 { margin: 0; font-family: 'SBEmoji12', 'DazelDS15', sans-serif; font-size: 13px; font-weight: 900; letter-spacing: -0.3px; white-space: nowrap; }
+    .brand-sub { font-size: 10px; color: #8FE3BE; margin-left: 5px; font-weight: 800; }
+    .btn-dev-toggle {
+      flex-shrink: 0; width: 28px; height: 24px; padding: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: #181E38; color: #DDD7C5; border: 2px solid #3A4158; border-radius: 5px;
+      font-size: 13px; line-height: 1; cursor: pointer;
+    }
+    .btn-dev-toggle:hover { border-color: #F2B632; color: #FFFBF0; }
+    .btn-dev-toggle.active { background: #1C346E; border-color: #F2B632; color: #FFF282; }
+    .top-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .top-bar:not(.expanded) .top-actions { display: none; }
+    .util-btn {
+      background: #181E38; color: #DDD7C5; border: 2px solid #3A4158;
+      border-radius: 6px; padding: 5px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+      white-space: nowrap;
+    }
+    .util-btn:hover { border-color: #F2B632; color: #FFFBF0; }
+    .util-btn.active { background: #1C346E; border-color: #F2B632; color: #F2B632; }
+    .util-btn-vib {
+      font-family: 'SBEmoji12', 'DazelDS15', monospace; font-size: 11px; padding: 5px 8px;
+      background: #181E38; border: 2px solid #3A4158; color: #6A7388; border-radius: 4px;
+    }
+    .util-btn-vib:hover { border-color: #F2B632; color: #FFFBF0; }
+    .util-btn-vib.active { background: #1C346E; border-color: #F2B632; color: #FFF282; }
+
+    .workspace {
+      width: 100%; flex: 1 1 0; min-height: 0;
+      display: flex; flex-direction: row; align-items: stretch;
+      justify-content: center; gap: 0; background: #0B0B14; overflow: hidden;
+    }
+
+    .cabinet {
+      position: relative; width: 100%; height: 100%;
+      display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+      background: #0B0B14; overflow: hidden; flex-shrink: 0;
+    }
+    .viewport-wrap {
+      position: relative; flex: 1 1 0; min-height: 0; width: 100%;
+      background: #0B0B14; overflow: hidden;
+    }
+    #gameCanvas {
+      display: block; width: 100%; height: 100%; flex: none;
+      image-rendering: -moz-crisp-edges; image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated; image-rendering: crisp-edges;
+    }
+    .grayscale-on #gameCanvas { filter: grayscale(100%) contrast(1.08); }
+    .btn-pause {
+      position: absolute; top: 8px; left: 8px; z-index: 30;
+      width: 40px; height: 64px; border-radius: 8px;
+      background: #181E38; border: 2px solid #6A7388; color: #FFFBF0;
+      font-size: 18px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 4px 0 #0B0B14;
+    }
+    .btn-pause:active { transform: translateY(3px); box-shadow: 0 1px 0 #0B0B14; }
+    .btn-pause.paused { background: #1C346E; border-color: #F2B632; color: #FFF282; }
+
+    .overlay {
+      position: absolute; inset: 0; z-index: 35; background: #0B0B14; /* PAL.ink 단색 (반투명 금지) */
+      box-shadow: inset 0 0 0 4px #3A4158, inset 0 0 0 6px #0B0B14, inset 0 0 0 8px #1C346E; /* 픽셀 테두리: stoneDark → ink → blueDark */
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 16px; text-align: center; overflow-y: auto;
+    }
+    .overlay.hidden { display: none !important; pointer-events: none !important; }
+    .tag-line { font-size: 10px; color: #9AD4F5; letter-spacing: 1.5px; font-weight: 800; margin-bottom: 2px; }
+    .title-big { margin: 0 0 6px; font-family: 'SBEmoji12', 'DazelDS15', sans-serif; font-size: 22px; font-weight: 900; color: #F2B632; }
+    .kick-tip-pill {
+      width: 100%; background: #3E2216; border: 2px solid #F0643C; border-radius: 8px;
+      padding: 7px 8px; margin-bottom: 10px; font-size: 11px; font-weight: 800; color: #FFF282; line-height: 1.38;
+    }
+
+    .trait-section { width: 100%; margin-bottom: 12px; text-align: left; }
+    .trait-label { font-size: 11px; font-weight: 800; color: #F2B632; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .trait-list { display: flex; flex-direction: column; gap: 6px; }
+    .trait-card {
+      width: 100%; background: #181E38; border: 2px solid #3A4158; border-radius: 8px;
+      padding: 8px 10px; display: flex; align-items: center; gap: 9px; color: #FFFBF0;
+      text-align: left; cursor: pointer;
+    }
+    .trait-card:hover { border-color: #6A7388; }
+    .trait-card.selected { background: #1C346E; border-color: #F2B632; }
+    .trait-icon {
+      width: 30px; height: 30px; border-radius: 6px; background: #0B0B14; border: 2px solid #3A4158;
+      display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0;
+    }
+    .trait-card.selected .trait-icon { border-color: #F2B632; }
+    .trait-name { font-size: 12px; font-weight: 900; color: #FFFBF0; }
+    .trait-desc { font-size: 10px; color: #DDD7C5; margin-top: 2px; line-height: 1.3; }
+
+    .arcade-btn {
+      border: 3px solid #3A4158; border-radius: 10px; font-weight: 900; cursor: pointer;
+      touch-action: manipulation; transition: transform 0.04s ease;
+    }
+    .arcade-btn:active, .arcade-btn.pressed { transform: translateY(4px); }
+    .btn-start {
+      width: 100%; padding: 12px 16px; font-size: 17px; background: #F2B632; color: #0B0B14;
+      border-color: #FFF282; box-shadow: 0 5px 0 #3E2216;
+    }
+    .btn-start:active { box-shadow: 0 1px 0 #3E2216; }
+    .hint-small { margin-top: 8px; font-size: 10px; color: #A3AABA; }
+
+    /* 하단 터치 조작부: Flex column 영역 분리로 캔버스 하단을 가리지 않고 일렬 배치 (◀ ⚡ ▶) */
+    .controls-row {
+      position: static; flex: 0 0 auto; z-index: 20;
+      width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 68px minmax(0, 1fr);
+      gap: 10px; align-items: stretch;
+      padding: 8px 10px 10px;
+      background: #0B0B14; border-top: 2px solid #1C346E;
+    }
+    .btn-dir {
+      min-width: 0; padding: 13px 6px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px; color: #FFFBF0;
+    }
+    .btn-left { background: #1C346E; border-color: #6A7388; box-shadow: 0 5px 0 #0B0B14; }
+    .btn-left:active, .btn-left.pressed { box-shadow: 0 1px 0 #0B0B14; }
+    .btn-right { background: #181E38; border-color: #9AD4F5; box-shadow: 0 5px 0 #0B0B14; }
+    .btn-right:active, .btn-right.pressed { box-shadow: 0 1px 0 #0B0B14; }
+    .btn-dir-main { font-size: 15px; font-weight: 900; line-height: 1; white-space: nowrap; }
+    .btn-dir-sub { font-size: 10px; color: #DDD7C5; white-space: nowrap; }
+
+    .btn-lightning {
+      position: relative; overflow: hidden; min-width: 0; padding: 8px 4px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      background: #181E38; border: 3px solid #3A4158; border-radius: 8px;
+      box-shadow: 0 5px 0 #0B0B14; color: #6A7388; cursor: default;
+    }
+    .btn-lightning:not(.ready):active,
+    .btn-lightning:not(.ready).pressed { transform: none; box-shadow: 0 5px 0 #0B0B14; }
+    .lightning-fill {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+      background: #1C346E; border-top: 3px solid #9AD4F5; pointer-events: none; z-index: 0;
+    }
+    .lightning-fill.empty { border-top-width: 0; }
+    .btn-lightning-icon { position: relative; z-index: 2; font-size: 20px; line-height: 1; color: #6A7388; }
+    .btn-lightning-label { position: relative; z-index: 2; font-size: 10px; font-weight: 900; line-height: 1; color: #DDD7C5; }
+    .btn-lightning::after {
+      content: ''; display: none; position: absolute; top: -18px; left: -32px;
+      width: 14px; height: 112px; background: #FFFBF0; pointer-events: none; z-index: 1;
+      transform: translateX(-36px) skewX(-22deg);
+    }
+    .btn-lightning.ready {
+      background: #F2B632; border: 4px solid #FFF282; box-shadow: 0 5px 0 #3E2216;
+      color: #0B0B14; cursor: pointer;
+      animation: lightningReadyBlink 0.28s steps(1, end) infinite;
+    }
+    .btn-lightning.ready::after {
+      display: block;
+      animation: lightningSheen 0.85s steps(10, end) infinite;
+    }
+    .btn-lightning.ready:active,
+    .btn-lightning.ready.pressed { transform: translateY(4px); box-shadow: 0 1px 0 #3E2216; }
+    .btn-lightning.ready .lightning-fill { display: none; }
+    .btn-lightning.ready .btn-lightning-icon {
+      color: #0B0B14;
+      animation: lightningIconBlink 0.28s steps(1, end) infinite;
+    }
+    .btn-lightning.ready .btn-lightning-label {
+      color: #0B0B14;
+      animation: lightningLabelBlink 0.28s steps(1, end) infinite;
+    }
+    @keyframes lightningReadyBlink {
+      0% { background: #F2B632; border-color: #FFF282; }
+      25% { background: #FFF282; border-color: #FFFBF0; }
+      50% { background: #FFFBF0; border-color: #9AD4F5; }
+      75% { background: #9AD4F5; border-color: #F2B632; }
+    }
+    @keyframes lightningIconBlink {
+      0% { color: #0B0B14; }
+      25% { color: #F0643C; }
+      50% { color: #9AD4F5; }
+      75% { color: #FFF282; }
+    }
+    @keyframes lightningLabelBlink {
+      0% { color: #0B0B14; }
+      25% { color: #3E2216; }
+      50% { color: #1C346E; }
+      75% { color: #0B0B14; }
+    }
+    @keyframes lightningSheen {
+      0% { transform: translateX(-36px) skewX(-22deg); }
+      55% { transform: translateX(144px) skewX(-22deg); }
+      100% { transform: translateX(144px) skewX(-22deg); }
+    }
+
+    /* Shop & GameOver */
+    .shop-overlay { justify-content: flex-start; text-align: left; padding: 14px; }
+    .shop-header {
+      width: 100%; display: flex; justify-content: space-between; align-items: flex-end;
+      border-bottom: 2px solid #3c366b; padding-bottom: 8px; margin-bottom: 10px;
+    }
+    .shop-refill-box {
+      width: 100%; background: #14262e; border: 2px solid #9AD4F5; border-radius: 8px;
+      padding: 8px 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .shop-refill-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; color: #b5fbff; }
+    .shop-refill-btn {
+      width: 100%; padding: 8px 10px; border: 2px solid #b5fbff; border-radius: 6px;
+      background: #9AD4F5; color: #0B0B14; font-size: 12px; font-weight: 900; cursor: pointer;
+    }
+    .shop-refill-btn:disabled { background: #222938; border-color: #4a5a6e; color: #8fa3b8; cursor: not-allowed; }
+    .shop-refill-btn.done { background: #1a3d2e; border-color: #8FE3BE; color: #8FE3BE; cursor: default; }
+    .shop-cards { width: 100%; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+    .shop-card {
+      width: 100%; background: #1a1630; border: 2px solid #48407a; border-radius: 8px;
+      padding: 10px; display: flex; align-items: flex-start; gap: 10px; color: #fff; text-align: left; cursor: pointer;
+    }
+    .shop-card:hover { border-color: #F2B632; background: #221d3d; }
+    .shop-icon {
+      width: 34px; height: 34px; border-radius: 6px; background: #0B0B14; border: 2px solid #3c366b;
+      display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0;
+    }
+    .shop-card-title { font-size: 13px; font-weight: 900; display: flex; justify-content: space-between; gap: 6px; }
+    .shop-card-desc { font-size: 11px; color: #c7c1e8; margin-top: 3px; line-height: 1.35; }
+
+    .info-box {
+      width: 100%; background: #1a1630; border: 2px solid #3c366b; border-radius: 8px;
+      padding: 10px; margin-bottom: 12px; font-size: 12px; text-align: left;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .info-row { display: flex; justify-content: space-between; align-items: center; }
+
+    /* Balance Panel */
+    .panel {
+      width: 100%; max-width: 380px; max-height: 100%; overflow-y: auto;
+      background: #181E38; border: 2px solid #1C346E;
+      border-radius: 12px; padding: 14px; font-size: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    @media (min-width: 821px) { .panel { width: 350px; } }
+    .panel.collapsed { display: none; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3A4158; padding-bottom: 8px; }
+    .panel-title { margin: 0; font-size: 14px; font-weight: 900; color: #9AD4F5; }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .stat-card { background: #0B0B14; border: 1px solid #3A4158; border-radius: 6px; padding: 7px 8px; }
+    .stat-label { font-size: 10px; color: #A3AABA; }
+    .stat-val { font-size: 14px; font-weight: 900; margin-top: 2px; }
+    .slider-group { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #3A4158; padding-top: 8px; }
+    .slider-row { display: flex; flex-direction: column; gap: 2px; }
+    .slider-top { display: flex; justify-content: space-between; font-size: 11px; }
+    input[type="range"] { width: 100%; accent-color: #9AD4F5; cursor: pointer; }
+
+    .boss-test-box {
+      background: #3B2766; border: 2px solid #C42E24; border-radius: 8px; padding: 8px 9px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .boss-test-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .boss-test-full { grid-column: 1 / -1; }
+    .boss-test-btn {
+      background: #8A2F5C; color: #FFF282; border: 2px solid #E88FA8; border-radius: 6px;
+      padding: 8px 6px; font-size: 11px; font-weight: 900; cursor: pointer; line-height: 1.3;
+    }
+    .boss-test-btn:hover { background: #C42E24; color: #FFFBF0; border-color: #FFFBF0; }
+    .pixelfx-badge {
+      background: #0B0B14; border: 1px solid #9AD4F5; border-radius: 6px; padding: 7px 9px;
+      font-size: 10px; color: #DDD7C5; line-height: 1.45;
+    }
+
+    /* 가로 화면(PC/태블릿 480×360 4:3 정수 배율 중앙 정렬) · 필러박스 PAL 최암색(#0B0B14) */
+    body.mode-pc .app-shell { padding: 0; background: #0B0B14; }
+    body.mode-pc .top-bar {
+      position: fixed; top: 10px; right: 10px; z-index: 50;
+      width: auto; padding: 0; gap: 6px;
+      align-items: flex-end; background: #0B0B14; border: none;
+    }
+    body.mode-pc .top-bar-head { justify-content: flex-end; }
+    body.mode-pc .brand { display: none; }
+    body.mode-pc .btn-dev-toggle { width: 32px; height: 32px; font-size: 15px; }
+    body.mode-pc .top-bar.expanded .top-actions {
+      display: flex; flex-direction: column; align-items: stretch; gap: 5px;
+      width: 146px; padding: 6px;
+      background: #0B0B14; border: 2px solid #3A4158; border-radius: 8px;
+    }
+    body.mode-pc .util-btn,
+    body.mode-pc .util-btn-vib {
+      width: 100%; padding: 5px 7px; font-size: 10px; text-align: left;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    body.mode-pc .workspace { align-items: center; justify-content: center; }
+    /* 가로(PC) 모드에서도 조작 버튼을 숨기지 않음: 캔버스 하단 모서리에 겹쳐 고정 (◀ 왼쪽 · ⚡ · 오른쪽 ▶) */
+    /* 가로 화면 조작부: 왼손 ◀ (왼쪽 아래) · 오른손 ⚡▶ (오른쪽 아래에 붙여서) — 엄지가 닿는 거리에 크게 배치 */
+    body.mode-pc .controls-row {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 20;
+      display: flex; align-items: flex-end; justify-content: flex-start;
+      gap: 10px; padding: 0 12px 12px; background: none; border-top: 0; pointer-events: none;
+    }
+    body.mode-pc .controls-row > * { pointer-events: auto; }
+    body.mode-pc .controls-row .btn-left { order: 1; width: clamp(110px, 17vw, 190px); height: clamp(64px, 17vh, 96px); margin-right: auto; }
+    body.mode-pc .controls-row .btn-lightning { order: 2; width: clamp(72px, 10vw, 110px); height: clamp(64px, 17vh, 96px); }
+    body.mode-pc .controls-row .btn-right { order: 3; width: clamp(110px, 17vw, 190px); height: clamp(64px, 17vh, 96px); }
+    body.mode-pc .controls-row .btn-dir { padding: 8px 6px; }
+    body.mode-pc .controls-row .btn-dir-main { font-size: 15px; }
+    body.mode-pc .overlay { padding: 16px 24px; }
+    body.mode-pc .kick-tip-pill,
+    body.mode-pc .trait-section,
+    body.mode-pc .btn-start,
+    body.mode-pc .info-box,
+    body.mode-pc .shop-header,
+    body.mode-pc .shop-refill-box,
+    body.mode-pc .shop-cards { max-width: 420px; }
+    body.mode-pc .shop-overlay { align-items: center; }
+    body.mode-pc .panel {
+      position: fixed; top: 48px; right: 164px;
+      max-height: calc(100dvh - 60px); width: 320px; z-index: 48;
+    }
+
+    /* 세로 화면(모바일·태블릿 360×Adaptive H) · Flex column 영역 완전 분리 + 개발용 툴바 기본 접힘 */
+    body.mode-mobile .top-actions { width: 100%; justify-content: space-between; gap: 4px; padding-bottom: 2px; }
+    body.mode-mobile .util-btn,
+    body.mode-mobile .util-btn-vib {
+      flex: 1 1 0; min-width: 0; padding: 5px 2px; font-size: 10px;
+      overflow: hidden; text-overflow: ellipsis; text-align: center;
+    }
+    body.mode-mobile .btn-dir { padding: 14px 6px; }
+    body.mode-mobile .panel {
+      position: fixed;
+      top: calc(36px + env(safe-area-inset-top, 0px));
+      left: 8px; right: 8px;
+      bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+      width: auto; max-width: none; max-height: none; z-index: 42;
+    }
+    @media (max-width: 600px) {
+      .btn-dir-sub { display: none; }
+    }
+
+
+/* ===== STEAM CENTERED_WINGS shell (prototype only) ===== */
+html,body{width:100dvw;height:100dvh;background:#14101d;}
+body{display:flex;align-items:center;justify-content:center;}
+.stage{position:relative;width:min(100dvw,calc(100dvh*16/9));aspect-ratio:16/9;max-height:100dvh;
+  container-type:inline-size;overflow:hidden;background:#1d1533;
+  display:grid;grid-template-columns:656fr 608fr 656fr;}
+.wing-left{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 30% 20%,#5a2c4d 0%,#33204a 55%,#1d1533 100%);}
+.wing-left::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 45% at 50% 88%,rgba(255,138,61,.35),transparent 70%);pointer-events:none;}
+.boss-wrap{position:absolute;left:50%;bottom:-4%;width:88%;transform:translateX(-50%);z-index:2;}
+.boss-wrap svg{width:100%;display:block;filter:drop-shadow(0 1.2cqw 1.6cqw rgba(0,0,0,.45));}
+.nameplate{position:absolute;left:5%;top:5%;z-index:3;background:rgba(20,12,36,.72);border:1px solid rgba(255,170,90,.65);border-radius:.8cqw;padding:.7cqw 1.1cqw;}
+.nameplate .name{font-size:2.1cqw;font-weight:800;}
+.nameplate .title{font-size:1.05cqw;color:#ffcf9e;margin-top:.15cqw;}
+.placeholder-tag{display:inline-block;margin-top:.4cqw;font-size:.8cqw;color:#8ff5e2;border:1px dashed #57e6cc;border-radius:999px;padding:.15cqw .6cqw;}
+.taunt{position:absolute;right:4%;top:16%;z-index:3;max-width:52%;background:#fff7ec;color:#3a2410;font-size:1.25cqw;font-weight:700;line-height:1.35;padding:.8cqw 1cqw;border-radius:1cqw;}
+.clues{position:absolute;left:5%;bottom:5%;z-index:3;display:flex;gap:.5cqw;flex-wrap:wrap;}
+.clue{background:rgba(20,12,36,.72);border:1px solid rgba(255,207,158,.5);color:#ffcf9e;font-size:1cqw;padding:.45cqw .8cqw;border-radius:999px;}
+.clue.got{background:#ff8a3d;color:#241203;font-weight:800;border-color:#ff8a3d;}
+/* central playfield: existing game DOM ids live here */
+.workspace{width:100%;height:100%;min-height:0;display:block;background:#0B0B14;overflow:hidden;box-shadow:0 0 0 2px rgba(255,255,255,.08),0 0 4cqw rgba(0,0,0,.6);z-index:4;}
+.cabinet{width:100%;height:100%;}
+.viewport-wrap{width:100%;height:100%;}
+#controlsRow{display:none !important;} /* touch controls replaced by keyboard + right-wing hints */
+.btn-pause{width:2.2cqw;height:3.4cqw;font-size:1cqw;top:.6cqw;left:.6cqw;}
+.overlay{padding:1.6cqw;}
+.tag-line{font-size:.95cqw}.title-big{font-size:2.3cqw}
+.kick-tip-pill{font-size:1cqw;padding:.7cqw}
+.trait-label{font-size:1cqw}.trait-name{font-size:1.15cqw}.trait-desc{font-size:.95cqw}
+.trait-card{padding:.8cqw 1cqw}.trait-icon{width:2.6cqw;height:2.6cqw;font-size:1.4cqw}
+.btn-start{font-size:1.6cqw;padding:1.1cqw}
+.hint-small{font-size:.9cqw}
+.shop-overlay{padding:1.4cqw}
+.wing-right{position:relative;overflow:hidden;padding:5% 7%;background:linear-gradient(200deg,#241a44 0%,#1d1533 60%,#150f28 100%);}
+.wing-right h3{font-size:1.15cqw;color:#b9aed6;letter-spacing:.14em;margin-bottom:1cqw;}
+.tower{display:flex;flex-direction:column-reverse;gap:.55cqw;margin-bottom:1.6cqw;}
+.tower .row{display:flex;align-items:center;gap:.8cqw;font-size:1.15cqw;padding:.55cqw .8cqw;border-radius:.6cqw;background:rgba(255,255,255,.05);color:#8f81b8;}
+.tower .row .dot{width:1.5cqw;height:1.5cqw;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:.95cqw;font-weight:900;background:#372b56;color:#cfc2f2;}
+.tower .row.now{background:rgba(255,138,61,.18);color:#fff;outline:1px solid rgba(255,138,61,.7);}
+.tower .row.now .dot{background:#ff8a3d;color:#241203;}
+.companions{display:flex;gap:.6cqw;margin-top:1cqw;}
+.comp{width:4.2cqw;height:4.2cqw;border-radius:.8cqw;display:flex;align-items:center;justify-content:center;font-size:1.5cqw;font-weight:900;background:rgba(255,255,255,.07);color:#5f518c;border:1px dashed rgba(255,255,255,.18);}
+.wing-note{font-size:.9cqw;color:#9c8fc4;line-height:1.6;margin-top:.8cqw;}
+.controls-hint{position:absolute;left:7%;right:7%;bottom:12%;font-size:1.05cqw;color:#9c8fc4;line-height:1.9;}
+.controls-hint b{color:#f3eefc;background:#372b56;border-radius:.35cqw;padding:.05cqw .5cqw;}
+.wing-utils{position:absolute;left:7%;right:7%;bottom:4%;display:flex;gap:.5cqw;}
+.wing-utils .util-btn{flex:1;font-size:.85cqw;padding:.5cqw .3cqw;text-align:center;}
+.steam-hidden{display:none !important;} /* top bar + dev/balance panel: ids kept for game.js, not shown */
+
+</style>
+</head>
+<body>
+<div id="safeAreaProbe" class="safe-area-probe" aria-hidden="true"></div>
+<div class="stage" id="stage">
+  <!-- 좌측 윙 (DOM): 보스 플레이스홀더 / 이름 / 단서 -->
+  <section class="wing-left" aria-label="보스 윙 (플레이스홀더)">
+    <div class="nameplate">
+      <div class="name">미호</div>
+      <div class="title">1단계 보스 · 구미호 메이드 (가안)</div>
+      <span class="placeholder-tag">테마 미확정 · 플레이스홀더</span>
+    </div>
+    <div class="taunt">어머, 또 올라왔네? 꼬리 잡으면 안 돼~</div>
+    <div class="boss-wrap" aria-label="보스 스탠딩 일러스트 자리 (플레이스홀더)"><svg viewBox="0 0 400 520" role="img">
+          <!-- 꼬리 9개 (뒤) -->
+          <g fill="#f2762e" opacity=".92">
+            <ellipse cx="52" cy="430" rx="34" ry="110" transform="rotate(-38 52 430)"/>
+            <ellipse cx="96" cy="455" rx="34" ry="120" transform="rotate(-20 96 455)"/>
+            <ellipse cx="150" cy="468" rx="34" ry="125" transform="rotate(-7 150 468)"/>
+            <ellipse cx="250" cy="468" rx="34" ry="125" transform="rotate(7 250 468)"/>
+            <ellipse cx="304" cy="455" rx="34" ry="120" transform="rotate(20 304 455)"/>
+            <ellipse cx="348" cy="430" rx="34" ry="110" transform="rotate(38 348 430)"/>
+          </g>
+          <g fill="#ffe9d2">
+            <ellipse cx="30" cy="352" rx="20" ry="42" transform="rotate(-38 30 352)"/>
+            <ellipse cx="370" cy="352" rx="20" ry="42" transform="rotate(38 370 352)"/>
+          </g>
+          <!-- 몸통 / 메이드복 -->
+          <path d="M140 520 L158 350 Q200 322 242 350 L260 520 Z" fill="#3b2a5e"/>
+          <path d="M168 520 L178 372 Q200 358 222 372 L232 520 Z" fill="#fff7ec"/>
+          <path d="M158 350 Q200 322 242 350 L236 384 Q200 362 164 384 Z" fill="#ff8a3d"/>
+          <circle cx="200" cy="392" r="13" fill="#ffd23d"/>
+          <!-- 머리 -->
+          <path d="M112 210 Q104 84 200 78 Q296 84 288 210 L300 330 Q268 300 262 240 L138 240 Q132 300 100 330 Z" fill="#f2762e"/>
+          <!-- 귀 -->
+          <path d="M126 108 L104 18 L176 66 Z" fill="#f2762e"/>
+          <path d="M274 108 L296 18 L224 66 Z" fill="#f2762e"/>
+          <path d="M128 92 L118 44 L156 68 Z" fill="#ffd9c2"/>
+          <path d="M272 92 L282 44 L244 68 Z" fill="#ffd9c2"/>
+          <!-- 얼굴 -->
+          <ellipse cx="200" cy="196" rx="72" ry="66" fill="#ffe3cf"/>
+          <path d="M128 188 Q132 112 200 108 Q268 112 272 188 Q240 146 214 168 Q200 132 178 164 Q150 142 128 188Z" fill="#f2762e"/>
+          <ellipse cx="150" cy="224" rx="15" ry="8" fill="#ffb59e" opacity=".85"/>
+          <ellipse cx="250" cy="224" rx="15" ry="8" fill="#ffb59e" opacity=".85"/>
+          <!-- 표정: 기본 -->
+          <g class="expr expr-normal">
+            <path d="M152 202 Q164 190 176 202" stroke="#3a2410" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M224 202 Q236 190 248 202" stroke="#3a2410" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M188 232 Q200 244 212 232" stroke="#c24b3f" stroke-width="6" fill="none" stroke-linecap="round"/>
+          </g>
+          <!-- 표정: 화남 -->
+          <g class="expr expr-angry" style="display:none">
+            <path d="M148 188 L180 200" stroke="#3a2410" stroke-width="7" stroke-linecap="round"/>
+            <path d="M252 188 L220 200" stroke="#3a2410" stroke-width="7" stroke-linecap="round"/>
+            <circle cx="164" cy="210" r="7" fill="#3a2410"/><circle cx="236" cy="210" r="7" fill="#3a2410"/>
+            <path d="M184 242 Q200 230 216 242" stroke="#c24b3f" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M286 130 l10 18 M306 122 l-4 20 M268 122 l16 12" stroke="#ff3355" stroke-width="6" stroke-linecap="round"/>
+          </g>
+          <!-- 표정: 호감 -->
+          <g class="expr expr-love" style="display:none">
+            <path d="M164 214 c-14-16-34 2-18 18 l18 14 18-14 c16-16-4-34-18-18Z" fill="#ff4d6d"/>
+            <path d="M236 214 c-14-16-34 2-18 18 l18 14 18-14 c16-16-4-34-18-18Z" fill="#ff4d6d"/>
+            <ellipse cx="200" cy="238" rx="11" ry="8" fill="#c24b3f"/>
+          </g>
+</svg>
+</div>
+    <div class="clues">
+      <span class="clue got">단서 · 당고 꼬치</span>
+      <span class="clue">단서 · 방울</span>
+      <span class="clue">단서 · ???</span>
+    </div>
+  </section>
+
+  <!-- 중앙 플레이필드: 실제 게임 (기존 DOM id 유지) -->
+  <main id="workspace" class="workspace">
+    <section id="cabinet" class="cabinet">
+      <div id="viewportWrap" class="viewport-wrap">
+        <canvas id="gameCanvas" width="720" height="1280"></canvas>
+        <button id="btnPause" type="button" class="btn-pause" aria-label="일시정지" title="일시정지 (P)">⏸</button>
+<div id="startOverlay" class="overlay">
+            <div class="tag-line mono">2-BUTTON ROGUELIKE</div>
+            <h2 class="title-big">스텝 브레이커 v9.1</h2>
+            <div class="kick-tip-pill">
+              🥊 1-Hit 맨몸 vs 🛡️ 2-Hit 중갑(+18% TIME) · ⏳ 모래시계(+15%)<br />
+              👹 100F 금두꺼비 · 200F 도깨비 · 300F 호랑이 · 400F 이무기
+            </div>
+
+            <div class="trait-section">
+              <div class="trait-label">
+                <span>0층 시작 특성 (클릭 또는 1·2·3)</span>
+                <span class="mono" style="color:#9AD4F5;">기본: 수호자</span>
+              </div>
+              <div class="trait-list">
+                <button type="button" class="trait-card selected" data-trait="guardian">
+                  <div class="trait-icon">🛡️</div>
+                  <div>
+                    <div class="trait-name">[1] 수호자</div>
+                    <div class="trait-desc">방패 2스택 시작 (실수 방어 &amp; 보스전 반격)</div>
+                  </div>
+                </button>
+                <button type="button" class="trait-card" data-trait="speed">
+                  <div class="trait-icon">⚡</div>
+                  <div>
+                    <div class="trait-name">[2] 속도광</div>
+                    <div class="trait-desc">초기 피버 40% + 콤보당 회복량 +20% 가속</div>
+                  </div>
+                </button>
+                <button type="button" class="trait-card" data-trait="midas">
+                  <div class="trait-icon">💰</div>
+                  <div>
+                    <div class="trait-name">[3] 황금손</div>
+                    <div class="trait-desc">골드 획득 2배 + 시작 자금 50G</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <button id="btnStart" type="button" class="arcade-btn btn-start">▶ 게임 시작</button>
+            <div class="hint-small">←·→ / A·D 이동·공격 · Space / Shift 번개 돌진 · Enter 즉시 시작</div>
+          </div>
+
+<div id="shopOverlay" class="overlay shop-overlay hidden">
+            <div class="shop-header">
+              <div>
+                <div class="mono" style="font-size:10px;color:#9AD4F5;">SAFE ZONE // TIME PAUSED</div>
+                <div id="shopTitle" style="font-size:17px;font-weight:900;color:#F2B632;">50층 안전 지대</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:10px;color:#9b94c7;">보유 골드</div>
+                <div id="shopGold" class="mono" style="font-size:14px;font-weight:900;color:#F2B632;">0 G</div>
+              </div>
+            </div>
+            <div class="shop-refill-box">
+              <div class="shop-refill-top">
+                <span>⏳ 긴급 시간 충전 (상점 유지)</span>
+                <span id="shopTimeInfo" class="mono" style="color:#F2B632;">시간 100%</span>
+              </div>
+              <button id="btnShopRefill" type="button" class="shop-refill-btn">🪙 50G → ⏳ 시간 +40% 충전</button>
+            </div>
+            <div style="font-size:11px;color:#c7c1e8;margin-bottom:8px;">스킬 3종 중 1택 (클릭 또는 1·2·3):</div>
+            <div id="shopCards" class="shop-cards"></div>
+          </div>
+
+<div id="gameOverOverlay" class="overlay hidden">
+            <div id="goReason" style="font-size:12px;font-weight:800;color:#ff5480;margin-bottom:4px;">시간 초과!</div>
+            <h2 class="pixel-font" style="margin:0 0 10px;font-size:24px;font-weight:900;">등반 종료</h2>
+            <div class="info-box">
+              <div class="info-row"><span>도달 층수</span><span id="goFloor" class="mono" style="color:#F2B632;font-weight:900;">0 F</span></div>
+              <div class="info-row"><span>최고 기록</span><span id="goBest" class="mono" style="font-weight:800;">0 F</span></div>
+              <div class="info-row"><span>🥊 적 격파 수 (KO)</span><span id="goKickKO" class="mono" style="color:#F0643C;font-weight:900;">0</span></div>
+              <div class="info-row"><span>👹 보스 처치 수</span><span id="goBossKO" class="mono" style="color:#ff8aa8;font-weight:900;">0</span></div>
+              <div class="info-row"><span>획득 골드</span><span id="goGold" class="mono" style="color:#F2B632;font-weight:800;">0 G</span></div>
+            </div>
+            <button id="btnRestart" type="button" class="arcade-btn btn-start">↻ 즉시 재시작 (Space / Enter / R)</button>
+          </div>
+</div>
+
+      </div>
+<div id="controlsRow" class="controls-row">
+          <button id="btnLeft" type="button" class="arcade-btn btn-dir btn-left">
+            <span class="btn-dir-main">◀ 왼쪽</span>
+            <span class="btn-dir-sub mono">← / A / J</span>
+          </button>
+          <button id="btnLightning" type="button" class="arcade-btn btn-lightning" aria-label="번개 돌진" aria-disabled="true">
+            <span id="lightningFill" class="lightning-fill empty" style="height:0%;"></span>
+            <span class="btn-lightning-icon" aria-hidden="true">⚡</span>
+            <span id="lightningLabel" class="btn-lightning-label mono">0%</span>
+          </button>
+          <button id="btnRight" type="button" class="arcade-btn btn-dir btn-right">
+            <span class="btn-dir-main">오른쪽 ▶</span>
+            <span class="btn-dir-sub mono">→ / D / L</span>
+          </button>
+        </div>
+
+    </section>
+  </main>
+
+  <!-- 우측 윙 (DOM): 탑 진행도 / 동료 / 조작 힌트 -->
+  <aside class="wing-right" aria-label="진행도 윙 (플레이스홀더)">
+    <h3>탑 진행도 (가안)</h3>
+    <div class="tower">
+      <div class="row now"><span class="dot">1</span>1단계 · 1–100F</div>
+      <div class="row"><span class="dot">2</span>2단계 · 101–200F</div>
+      <div class="row"><span class="dot">3</span>3단계 · 201–300F</div>
+      <div class="row"><span class="dot">4</span>4단계 · 301–400F</div>
+      <div class="row"><span class="dot">5</span>5단계 · 최종 (가안)</div>
+    </div>
+    <h3>합류한 동료</h3>
+    <div class="companions"><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div></div>
+    <p class="wing-note">윙은 아직 게임 상태와 연동되지 않은 정적 플레이스홀더입니다. 대화·선택지 레이어도 미구현입니다.</p>
+    <div class="controls-hint">
+      <b>←</b> <b>→</b> / <b>A</b> <b>D</b> 좌우 등반·공격<br>
+      <b>Space</b> 번개 돌진 · <b>Enter</b> 시작/선택 · <b>P</b> 일시정지
+    </div>
+    <div class="wing-utils"><button id="btnMute" type="button" class="util-btn">🔊 사운드: ON</button><button id="btnLight" type="button" class="util-btn active" aria-pressed="true">💡 광원: ON</button><button id="btnGrayscale" type="button" class="util-btn">👁️ 흑백: OFF</button></div>
+  </aside>
+</div>
+
+<!-- 개발 패널·상단바: game.js가 요구하는 id 유지를 위해 숨긴 채 보존 -->
+<div class="steam-hidden" aria-hidden="true">
+<header id="topBar" class="top-bar">
+      <div class="top-bar-head">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <h1>스텝 브레이커<span class="brand-sub mono">v9.1</span></h1>
+        </div>
+        <button id="btnDevMenu" type="button" class="btn-dev-toggle" aria-label="설정 및 개발자 도구" aria-expanded="false" title="설정 · 개발자 도구">⚙</button>
+      </div>
+      <div class="top-actions">
+        
+        
+        <button id="btnVib" type="button" class="util-btn util-btn-vib active" aria-pressed="true">📳 VIB: ON</button>
+        
+        <button id="btnTogglePanel" type="button" class="util-btn">⚖️ 패널</button>
+      </div>
+    </header>
+
+<aside id="balancePanel" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">⚖️ 이언 슈라이더 밸런스 패널</h2>
+            <div style="font-size:10px;color:#9b94c7;">실시간 수식 검증 · 32색 단일 팔레트</div>
+          </div>
+          <button id="btnResetBalance" type="button" class="util-btn" style="padding:4px 8px;font-size:10px;">기본값</button>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-card">
+            <div class="stat-label">초당 감소 D(n)</div>
+            <div id="readDrain" class="stat-val mono" style="color:#C42E24;">18.00 /s</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">1칸 회복 R(c)</div>
+            <div id="readRecover" class="stat-val mono" style="color:#9AD4F5;">+4.20</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">🥊 격파 수 (KO)</div>
+            <div id="readKickKO" class="stat-val mono" style="color:#F0643C;">0 KO</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">👹 처치 보스 / 최고</div>
+            <div id="readBossBest" class="stat-val mono" style="color:#F2B632;">0 / 0F</div>
+          </div>
+        </div>
+
+        <div class="boss-test-box">
+          <div style="font-size:11px;font-weight:900;color:#E88FA8;">👹 독립 2버튼 보스전 &amp; 단청 카드 즉시 테스트</div>
+          <div class="boss-test-row">
+            <button id="btnTestBoss0" type="button" class="boss-test-btn boss-test-full">🐸 0. 금두꺼비(100F 입문)</button>
+            <button id="btnTestBoss1" type="button" class="boss-test-btn">⚔️ 보스 1:<br/>도깨비 대왕 테스트</button>
+            <button id="btnTestBoss2" type="button" class="boss-test-btn">⚔️ 보스 2:<br/>산군 호랑이 테스트</button>
+            <button id="btnTestBoss3" type="button" class="boss-test-btn boss-test-full">🐉 3. 이무기(킥백)</button>
+            <button id="btnTestForkCard" type="button" class="boss-test-btn">🎴 50F 갈림길<br/>방향 선택 테스트</button>
+            <button id="btnTestBossShop" type="button" class="boss-test-btn">👑 보스 상점<br/>단청 카드 테스트</button>
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-row">
+            <div class="slider-top"><label for="slD0">초기 감소 D₀</label><span id="valD0" class="mono" style="color:#9AD4F5;font-weight:800;">18.0</span></div>
+            <input id="slD0" type="range" min="5" max="25" step="0.5" value="18" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><label for="slBase">지수 밑수 base</label><span id="valBase" class="mono" style="color:#9AD4F5;font-weight:800;">1.0026</span></div>
+            <input id="slBase" type="range" min="1.0010" max="1.0100" step="0.0001" value="1.0026" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><label for="slLate">500F 이후 증가율</label><span id="valLate" class="mono" style="color:#9AD4F5;font-weight:800;">1.0005</span></div>
+            <input id="slLate" type="range" min="1.0000" max="1.0026" step="0.0001" value="1.0005" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><label for="slR0">기본 회복 R₀</label><span id="valR0" class="mono" style="color:#9AD4F5;font-weight:800;">4.2</span></div>
+            <input id="slR0" type="range" min="2.0" max="8.0" step="0.1" value="4.2" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><label for="slRmax">회복 상한 Rmax</label><span id="valRmax" class="mono" style="color:#9AD4F5;font-weight:800;">9.0</span></div>
+            <input id="slRmax" type="range" min="5.0" max="14.0" step="0.5" value="9.0" />
+          </div>
+        </div>
+
+        <div class="pixelfx-badge">
+          ⏳ <strong>핵심 기믹 &amp; 시너지 요약</strong><br/>
+          • 4F 상자 · 7F 슬라임 (1-Hit) / 11F 중갑 고블린 (2-Hit, +18% TIME)<br/>
+          • 9F·12F 모래시계 (+15% TIME) / 25F 갈림길 / 16F+ 붕괴 계단<br/>
+          • 🔥 피버: +10% &amp; 시간 정지 + 피버 한정 2-Hit 중갑 1타 돌파<br/>
+          • 보스 시너지: 강철구두(+50%), 번개(게이지 100% ◀+▶/Space/⚡READY 수동 돌진), 방패(반격), 흡혈(시간연장)
+        </div>
+      </aside>
+
+</div>
+<script>window.__STEAM_CENTERED_WINGS__ = true;</script>
+<script type="module" src="./src/game.js"></script>
+</body>
+</html>

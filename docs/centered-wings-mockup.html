@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CENTERED_WINGS 레이아웃 목업 — STEP TO HER</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#14101d; color:#f3eefc; font-family:"Pretendard","Noto Sans KR","Microsoft YaHei",sans-serif;
+         min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:14px; gap:12px; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center; max-width:1200px; }
+  .toolbar .label { font-size:13px; color:#b9aed6; margin:0 2px 0 10px; }
+  .toolbar button { background:#2a2140; color:#f3eefc; border:1px solid #4a3d75; border-radius:999px;
+                    padding:7px 14px; font-size:13px; cursor:pointer; }
+  .toolbar button:hover { background:#372b56; }
+  .toolbar button.on { background:#ff8a3d; border-color:#ff8a3d; color:#241203; font-weight:700; }
+  .hint { font-size:12.5px; color:#9c8fc4; text-align:center; }
+
+  /* ===== 16:9 스테이지: 좌 656 / 중앙 608 / 우 656 (1920×1080 기준) ===== */
+  .stage { position:relative; width:min(98vw, calc((100vh - 130px) * 16 / 9)); aspect-ratio:16/9;
+           container-type:inline-size; overflow:hidden; border-radius:10px;
+           box-shadow:0 18px 60px rgba(0,0,0,.55); background:#1d1533; }
+  .layout { position:absolute; inset:0; display:grid; grid-template-columns:656fr 608fr 656fr; }
+
+  /* ----- 좌측 윙 (DOM) ----- */
+  .wing-left { position:relative; overflow:hidden;
+    background:radial-gradient(120% 90% at 30% 20%, #5a2c4d 0%, #33204a 55%, #1d1533 100%); }
+  .wing-left::after { content:""; position:absolute; inset:0;
+    background:radial-gradient(60% 45% at 50% 88%, rgba(255,138,61,.35), transparent 70%); }
+  .boss-wrap { position:absolute; left:50%; bottom:-4%; width:88%; transform:translateX(-50%);
+               transition:transform .6s cubic-bezier(.2,.9,.3,1.2), width .6s; z-index:2; }
+  .stage[data-mode="dialogue"] .boss-wrap,
+  .stage[data-mode="wrong"] .boss-wrap,
+  .stage[data-mode="correct"] .boss-wrap { transform:translateX(-38%) scale(1.12); }
+  .boss-wrap svg { width:100%; display:block; filter:drop-shadow(0 1.2cqw 1.6cqw rgba(0,0,0,.45)); }
+  .nameplate { position:absolute; left:5%; top:5%; z-index:3; background:rgba(20,12,36,.72);
+    border:1px solid rgba(255,170,90,.65); border-radius:.8cqw; padding:.7cqw 1.1cqw; }
+  .nameplate .name { font-size:2.1cqw; font-weight:800; letter-spacing:.04em; }
+  .nameplate .title { font-size:1.05cqw; color:#ffcf9e; margin-top:.15cqw; }
+  .taunt { position:absolute; right:4%; top:16%; z-index:3; max-width:52%;
+    background:#fff7ec; color:#3a2410; font-size:1.25cqw; font-weight:700; line-height:1.35;
+    padding:.8cqw 1cqw; border-radius:1cqw; box-shadow:0 .4cqw 1cqw rgba(0,0,0,.3);
+    transition:opacity .3s; }
+  .taunt::after { content:""; position:absolute; left:18%; bottom:-.55cqw;
+    border:.6cqw solid transparent; border-top-color:#fff7ec; border-bottom:0; }
+  .stage:not([data-mode="climb"]) .taunt { opacity:0; }
+  .clues { position:absolute; left:5%; bottom:5%; z-index:3; display:flex; gap:.5cqw; }
+  .clue { background:rgba(20,12,36,.72); border:1px solid rgba(255,207,158,.5); color:#ffcf9e;
+    font-size:1cqw; padding:.45cqw .8cqw; border-radius:999px; }
+  .clue.got { background:#ff8a3d; color:#241203; font-weight:800; border-color:#ff8a3d; }
+
+  /* ----- 중앙 플레이필드 (Canvas) ----- */
+  .playfield { position:relative; background:#120d24; box-shadow:0 0 0 2px rgba(255,255,255,.08), 0 0 4cqw rgba(0,0,0,.6); z-index:4; }
+  .playfield canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .dim { position:absolute; inset:0; background:rgba(10,6,24,.55); opacity:0; transition:opacity .4s; pointer-events:none; }
+  .stage:not([data-mode="climb"]) .dim { opacity:1; }
+  .floor-hud { position:absolute; top:3%; left:50%; transform:translateX(-50%); text-align:center; z-index:5;
+    text-shadow:0 .2cqw .6cqw rgba(0,0,0,.8); }
+  .floor-hud .floor { font-size:2.6cqw; font-weight:900; }
+  .floor-hud .goal { font-size:1.05cqw; color:#cbbcf5; }
+  .gauge-wrap { position:absolute; left:8%; right:8%; bottom:4%; z-index:5; }
+  .gauge-label { display:flex; justify-content:space-between; font-size:1cqw; font-weight:800;
+    color:#ffe3b3; text-shadow:0 .15cqw .4cqw rgba(0,0,0,.9); margin-bottom:.35cqw; }
+  .gauge { height:1.1cqw; border-radius:999px; background:rgba(255,255,255,.16);
+    border:1px solid rgba(255,255,255,.35); overflow:hidden; }
+  .gauge-fill { height:100%; width:40%; border-radius:999px;
+    background:linear-gradient(90deg,#ffd23d,#ff8a3d,#ff4d6d); transition:width .15s linear; }
+
+  /* ----- 우측 윙 (DOM) ----- */
+  .wing-right { position:relative; overflow:hidden; padding:5% 7%;
+    background:linear-gradient(200deg,#241a44 0%,#1d1533 60%,#150f28 100%); }
+  .wing-right h3 { font-size:1.15cqw; color:#b9aed6; letter-spacing:.14em; margin-bottom:1cqw; }
+  .tower { display:flex; flex-direction:column-reverse; gap:.55cqw; margin-bottom:1.6cqw; }
+  .tower .row { display:flex; align-items:center; gap:.8cqw; font-size:1.15cqw;
+    padding:.55cqw .8cqw; border-radius:.6cqw; background:rgba(255,255,255,.05); color:#8f81b8; }
+  .tower .row .dot { width:1.5cqw; height:1.5cqw; border-radius:50%; flex:none;
+    display:flex; align-items:center; justify-content:center; font-size:.95cqw; font-weight:900;
+    background:#372b56; color:#cfc2f2; }
+  .tower .row.now { background:rgba(255,138,61,.18); color:#fff; outline:1px solid rgba(255,138,61,.7); }
+  .tower .row.now .dot { background:#ff8a3d; color:#241203; }
+  .tower .row.done { color:#d9f7c4; }
+  .tower .row.done .dot { background:#57cc5e; color:#0d2b10; }
+  .combo { font-size:2.2cqw; font-weight:900; color:#ffd23d; text-shadow:0 .2cqw .8cqw rgba(255,160,0,.45); }
+  .combo small { font-size:1.05cqw; color:#cbbcf5; font-weight:700; }
+  .companions { display:flex; gap:.6cqw; margin-top:1cqw; }
+  .comp { width:4.2cqw; height:4.2cqw; border-radius:.8cqw; display:flex; align-items:center; justify-content:center;
+    font-size:1.5cqw; font-weight:900; background:rgba(255,255,255,.07); color:#5f518c;
+    border:1px dashed rgba(255,255,255,.18); }
+  .comp.joined { background:linear-gradient(160deg,#ffb35c,#ff7a3d); color:#3a1c02; border-style:solid; }
+  .controls-hint { position:absolute; left:7%; right:7%; bottom:5%; font-size:1.05cqw; color:#9c8fc4; line-height:1.7; }
+  .controls-hint b { color:#f3eefc; background:#372b56; border-radius:.35cqw; padding:.05cqw .5cqw; }
+
+  /* ----- 대화 오버레이 (DOM) ----- */
+  .dialogue { position:absolute; left:0; right:0; bottom:0; z-index:8; padding:0 3% 2.6%;
+    opacity:0; transform:translateY(2cqw); pointer-events:none; transition:opacity .35s, transform .35s; }
+  .stage[data-mode="dialogue"] .dialogue,
+  .stage[data-mode="wrong"] .dialogue,
+  .stage[data-mode="correct"] .dialogue { opacity:1; transform:none; }
+  .dialogue-box { background:rgba(16,10,32,.88); border:1px solid rgba(255,170,90,.55);
+    border-radius:1cqw; padding:1.2cqw 1.6cqw; backdrop-filter:blur(4px); }
+  .dialogue-box .speaker { font-size:1.3cqw; font-weight:900; color:#ffab5e; margin-bottom:.35cqw; }
+  .dialogue-box .line { font-size:1.65cqw; font-weight:700; line-height:1.45; min-height:2.4cqw; }
+  .choices { position:absolute; right:4%; bottom:26%; z-index:9; display:flex; flex-direction:column; gap:.8cqw;
+    opacity:0; pointer-events:none; transition:opacity .3s; }
+  .stage[data-mode="dialogue"] .choices { opacity:1; pointer-events:auto; }
+  .choices button { font-size:1.45cqw; font-weight:800; text-align:left; cursor:pointer;
+    color:#fff7ec; background:rgba(42,28,72,.92); border:2px solid rgba(255,170,90,.75);
+    border-radius:.9cqw; padding:1cqw 1.6cqw; min-width:26cqw; transition:transform .12s, background .12s; }
+  .choices button:hover { background:#ff8a3d; color:#241203; transform:translateX(-.5cqw); }
+
+  /* ----- 오답 연출 ----- */
+  .flyer { position:absolute; left:46%; bottom:22%; z-index:10; font-size:4.5cqw; opacity:0; pointer-events:none; }
+  .stamp { position:absolute; left:50%; top:34%; z-index:11; transform:translate(-50%,-50%) rotate(-12deg) scale(2.4);
+    font-size:6cqw; font-weight:900; color:#ff3355; border:.55cqw solid #ff3355; border-radius:1cqw;
+    padding:.2cqw 2cqw; background:rgba(255,255,255,.08); opacity:0; pointer-events:none;
+    text-shadow:0 0 2cqw rgba(255,51,85,.6); }
+  .stamp.show { animation:stamp-in .45s cubic-bezier(.2,1.6,.4,1) forwards; }
+  @keyframes stamp-in { to { opacity:1; transform:translate(-50%,-50%) rotate(-12deg) scale(1); } }
+  .toast { position:absolute; left:50%; top:16%; transform:translateX(-50%); z-index:11;
+    background:linear-gradient(90deg,#ff8a3d,#ff4d6d); color:#fff; font-size:1.7cqw; font-weight:900;
+    padding:.9cqw 2.2cqw; border-radius:999px; opacity:0; pointer-events:none; transition:opacity .3s;
+    box-shadow:0 .6cqw 2cqw rgba(255,77,109,.5); }
+  .toast.show { opacity:1; }
+
+  /* ----- 가이드 오버레이 ----- */
+  .safezone { position:absolute; top:0; bottom:0; left:50%; transform:translateX(-50%);
+    width:31.64%; border-left:2px dashed #57e6cc; border-right:2px dashed #57e6cc;
+    background:rgba(87,230,204,.05); z-index:12; pointer-events:none; display:none; }
+  .safezone span { position:absolute; top:1.2%; left:50%; transform:translateX(-50%); white-space:nowrap;
+    background:#0d3b34; color:#8ff5e2; font-size:1cqw; font-weight:800; padding:.3cqw .8cqw; border-radius:999px; }
+  .dims { position:absolute; inset:0; z-index:12; pointer-events:none; display:none; }
+  .dims .dim-label { position:absolute; top:1.2%; transform:translateX(-50%); white-space:nowrap;
+    background:rgba(0,0,0,.65); color:#ffe3b3; font-size:1.05cqw; font-weight:800;
+    padding:.35cqw .9cqw; border-radius:999px; border:1px solid rgba(255,227,179,.5); }
+  .stage.show-safe .safezone, .stage.show-dims .dims { display:block; }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <span class="label">상태</span>
+  <button data-set-mode="climb" class="on">등반 중</button>
+  <button data-set-mode="dialogue">보스 대화</button>
+  <span class="label">가이드</span>
+  <button id="btn-safe">숏폼 9:16 세이프존</button>
+  <button id="btn-dims">치수 표시</button>
+  <span class="label">언어</span>
+  <button data-lang="ko" class="on">한국어</button>
+  <button data-lang="zh">中文</button>
+  <button data-lang="en">EN</button>
+</div>
+
+<div class="stage" id="stage" data-mode="climb">
+  <div class="layout">
+    <!-- 좌측 윙 -->
+    <section class="wing-left">
+      <div class="nameplate">
+        <div class="name" data-i18n="bossName">미호</div>
+        <div class="title" data-i18n="bossTitle">1층 · 구미호 메이드</div>
+      </div>
+      <div class="taunt" data-i18n="taunt">어머, 또 올라왔네? 꼬리 잡으면 안 돼~</div>
+      <div class="boss-wrap" aria-label="보스 스탠딩 일러스트 자리 (플레이스홀더)">
+        <svg viewBox="0 0 400 520" role="img">
+          <!-- 꼬리 9개 (뒤) -->
+          <g fill="#f2762e" opacity=".92">
+            <ellipse cx="52" cy="430" rx="34" ry="110" transform="rotate(-38 52 430)"/>
+            <ellipse cx="96" cy="455" rx="34" ry="120" transform="rotate(-20 96 455)"/>
+            <ellipse cx="150" cy="468" rx="34" ry="125" transform="rotate(-7 150 468)"/>
+            <ellipse cx="250" cy="468" rx="34" ry="125" transform="rotate(7 250 468)"/>
+            <ellipse cx="304" cy="455" rx="34" ry="120" transform="rotate(20 304 455)"/>
+            <ellipse cx="348" cy="430" rx="34" ry="110" transform="rotate(38 348 430)"/>
+          </g>
+          <g fill="#ffe9d2">
+            <ellipse cx="30" cy="352" rx="20" ry="42" transform="rotate(-38 30 352)"/>
+            <ellipse cx="370" cy="352" rx="20" ry="42" transform="rotate(38 370 352)"/>
+          </g>
+          <!-- 몸통 / 메이드복 -->
+          <path d="M140 520 L158 350 Q200 322 242 350 L260 520 Z" fill="#3b2a5e"/>
+          <path d="M168 520 L178 372 Q200 358 222 372 L232 520 Z" fill="#fff7ec"/>
+          <path d="M158 350 Q200 322 242 350 L236 384 Q200 362 164 384 Z" fill="#ff8a3d"/>
+          <circle cx="200" cy="392" r="13" fill="#ffd23d"/>
+          <!-- 머리 -->
+          <path d="M112 210 Q104 84 200 78 Q296 84 288 210 L300 330 Q268 300 262 240 L138 240 Q132 300 100 330 Z" fill="#f2762e"/>
+          <!-- 귀 -->
+          <path d="M126 108 L104 18 L176 66 Z" fill="#f2762e"/>
+          <path d="M274 108 L296 18 L224 66 Z" fill="#f2762e"/>
+          <path d="M128 92 L118 44 L156 68 Z" fill="#ffd9c2"/>
+          <path d="M272 92 L282 44 L244 68 Z" fill="#ffd9c2"/>
+          <!-- 얼굴 -->
+          <ellipse cx="200" cy="196" rx="72" ry="66" fill="#ffe3cf"/>
+          <path d="M128 188 Q132 112 200 108 Q268 112 272 188 Q240 146 214 168 Q200 132 178 164 Q150 142 128 188Z" fill="#f2762e"/>
+          <ellipse cx="150" cy="224" rx="15" ry="8" fill="#ffb59e" opacity=".85"/>
+          <ellipse cx="250" cy="224" rx="15" ry="8" fill="#ffb59e" opacity=".85"/>
+          <!-- 표정: 기본 -->
+          <g class="expr expr-normal">
+            <path d="M152 202 Q164 190 176 202" stroke="#3a2410" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M224 202 Q236 190 248 202" stroke="#3a2410" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M188 232 Q200 244 212 232" stroke="#c24b3f" stroke-width="6" fill="none" stroke-linecap="round"/>
+          </g>
+          <!-- 표정: 화남 -->
+          <g class="expr expr-angry" style="display:none">
+            <path d="M148 188 L180 200" stroke="#3a2410" stroke-width="7" stroke-linecap="round"/>
+            <path d="M252 188 L220 200" stroke="#3a2410" stroke-width="7" stroke-linecap="round"/>
+            <circle cx="164" cy="210" r="7" fill="#3a2410"/><circle cx="236" cy="210" r="7" fill="#3a2410"/>
+            <path d="M184 242 Q200 230 216 242" stroke="#c24b3f" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M286 130 l10 18 M306 122 l-4 20 M268 122 l16 12" stroke="#ff3355" stroke-width="6" stroke-linecap="round"/>
+          </g>
+          <!-- 표정: 호감 -->
+          <g class="expr expr-love" style="display:none">
+            <path d="M164 214 c-14-16-34 2-18 18 l18 14 18-14 c16-16-4-34-18-18Z" fill="#ff4d6d"/>
+            <path d="M236 214 c-14-16-34 2-18 18 l18 14 18-14 c16-16-4-34-18-18Z" fill="#ff4d6d"/>
+            <ellipse cx="200" cy="238" rx="11" ry="8" fill="#c24b3f"/>
+          </g>
+        </svg>
+      </div>
+      <div class="clues">
+        <span class="clue got" data-i18n="clue1">단서 · 당고 꼬치</span>
+        <span class="clue" data-i18n="clue2">단서 · 방울</span>
+        <span class="clue" data-i18n="clue3">단서 · ???</span>
+      </div>
+    </section>
+
+    <!-- 중앙 플레이필드 -->
+    <section class="playfield">
+      <canvas id="game" width="720" height="1280"></canvas>
+      <div class="dim"></div>
+      <div class="floor-hud">
+        <div class="floor"><span id="floor-num">87</span><span style="font-size:1.4cqw">F</span></div>
+        <div class="goal" data-i18n="goal">목표 100F · 보스방까지 13층</div>
+      </div>
+      <div class="gauge-wrap">
+        <div class="gauge-label"><span data-i18n="fever">번개 피버</span><span id="gauge-pct">40%</span></div>
+        <div class="gauge"><div class="gauge-fill" id="gauge-fill"></div></div>
+      </div>
+    </section>
+
+    <!-- 우측 윙 -->
+    <aside class="wing-right">
+      <h3 data-i18n="towerTitle">요괴 기숙사 탑</h3>
+      <div class="tower" id="tower"></div>
+      <div class="combo"><span id="combo-num">24</span> <small>COMBO</small></div>
+      <h3 style="margin-top:1.4cqw" data-i18n="compTitle">합류한 동료</h3>
+      <div class="companions">
+        <div class="comp">?</div><div class="comp">?</div><div class="comp">?</div>
+        <div class="comp">?</div><div class="comp">?</div>
+      </div>
+      <div class="controls-hint" data-i18n-html="controls">
+        <b>←</b> <b>→</b> 좌우 등반<br>
+        <b>Space</b> 번개 대시 · <b>Enter</b> 선택
+      </div>
+    </aside>
+  </div>
+
+  <!-- 대화 / 선택지 -->
+  <div class="choices">
+    <button id="choice-correct" data-i18n="choiceA">A. 당고를 건넨다</button>
+    <button id="choice-wrong" data-i18n="choiceB">B. 꼬리를 잡아당긴다</button>
+  </div>
+  <div class="dialogue">
+    <div class="dialogue-box">
+      <div class="speaker" data-i18n="bossName2">미호</div>
+      <div class="line" id="dialogue-line">여기까지 올라온 인간은 처음이야. …그래서, 나한테 뭘 줄 건데?</div>
+    </div>
+  </div>
+
+  <div class="flyer" id="flyer">🧍</div>
+  <div class="stamp" id="stamp" data-i18n="stamp">탈락!</div>
+  <div class="toast" id="toast" data-i18n="toast">갤러리 CG 해금! 미호가 동료로 합류했다</div>
+
+  <div class="safezone"><span>9:16 SHORTS SAFE ZONE</span></div>
+  <div class="dims">
+    <span class="dim-label" style="left:17%">좌 윙 DOM · 656px</span>
+    <span class="dim-label" style="left:50%">중앙 Canvas · 608px (360×640 논리 좌표)</span>
+    <span class="dim-label" style="left:83%">우 윙 DOM · 656px</span>
+  </div>
+</div>
+
+<p class="hint">1920×1080 기준 목업입니다. 보스 일러스트는 플레이스홀더이며, 실제 제작 시 투명 WebP 스탠딩으로 교체합니다.<br>
+「보스 대화」를 누른 뒤 선택지를 골라보세요. 오답을 고르면 전폭 튕김 연출이 재생됩니다.</p>
+
+<script>
+const stage = document.getElementById('stage');
+const I18N = {
+  ko: { bossName:'미호', bossName2:'미호', bossTitle:'1층 · 구미호 메이드',
+    taunt:'어머, 또 올라왔네? 꼬리 잡으면 안 돼~',
+    clue1:'단서 · 당고 꼬치', clue2:'단서 · 방울', clue3:'단서 · ???',
+    goal:'목표 100F · 보스방까지 13층', fever:'번개 피버',
+    towerTitle:'요괴 기숙사 탑', compTitle:'합류한 동료',
+    controls:'<b>←</b> <b>→</b> 좌우 등반<br><b>Space</b> 번개 대시 · <b>Enter</b> 선택',
+    choiceA:'A. 당고를 건넨다', choiceB:'B. 꼬리를 잡아당긴다',
+    stamp:'탈락!', toast:'갤러리 CG 해금! 미호가 동료로 합류했다',
+    line:'여기까지 올라온 인간은 처음이야. …그래서, 나한테 뭘 줄 건데?',
+    lineWrong:'꺄악! 꼬리는 반칙이라구!!', lineCorrect:'…당고? 후후, 합격이야. 같이 가자.',
+    tower:['1F 미호','2F 링링','3F 류아','4F 릴리','5F 염라 여왕'] },
+  zh: { bossName:'美狐', bossName2:'美狐', bossTitle:'1层 · 九尾狐女仆',
+    taunt:'哎呀，又爬上来了？不许抓尾巴哦~',
+    clue1:'线索 · 团子串', clue2:'线索 · 铃铛', clue3:'线索 · ???',
+    goal:'目标 100F · 距BOSS房还有13层', fever:'闪电狂热',
+    towerTitle:'妖怪宿舍塔', compTitle:'已加入的伙伴',
+    controls:'<b>←</b> <b>→</b> 左右攀登<br><b>Space</b> 闪电冲刺 · <b>Enter</b> 选择',
+    choiceA:'A. 递上团子', choiceB:'B. 拉她的尾巴',
+    stamp:'出局!', toast:'画廊CG解锁！美狐成为了伙伴',
+    line:'能爬到这里的人类，你是第一个。…所以，你要给我什么？',
+    lineWrong:'呀！抓尾巴是犯规的！！', lineCorrect:'…团子？呵呵，合格了。一起走吧。',
+    tower:['1F 美狐','2F 玲玲','3F 琉娅','4F 莉莉','5F 阎罗女王'] },
+  en: { bossName:'MIHO', bossName2:'MIHO', bossTitle:'Floor 1 · Nine-Tailed Maid',
+    taunt:"Oh my, back again? No grabbing the tails~",
+    clue1:'Clue · Dango skewer', clue2:'Clue · Bell', clue3:'Clue · ???',
+    goal:'Goal 100F · 13 floors to the boss', fever:'LIGHTNING FEVER',
+    towerTitle:'YOKAI DORM TOWER', compTitle:'COMPANIONS',
+    controls:'<b>←</b> <b>→</b> Climb left / right<br><b>Space</b> Lightning dash · <b>Enter</b> Confirm',
+    choiceA:'A. Offer the dango', choiceB:'B. Pull her tail',
+    stamp:'OUT!', toast:'Gallery CG unlocked! Miho joined your party',
+    line:"You're the first human to climb this far. …So, what will you give me?",
+    lineWrong:'KYAA! Tails are off-limits!!', lineCorrect:'…Dango? Hehe, you pass. Let\'s go together.',
+    tower:['1F Miho','2F Lingling','3F Ryua','4F Lily','5F Queen Enma'] }
+};
+let lang = 'ko';
+function applyLang() {
+  const d = I18N[lang];
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = d[el.dataset.i18n]; });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = d[el.dataset.i18nHtml]; });
+  document.getElementById('dialogue-line').textContent =
+    stage.dataset.mode === 'wrong' ? d.lineWrong :
+    stage.dataset.mode === 'correct' ? d.lineCorrect : d.line;
+  const tower = document.getElementById('tower');
+  tower.innerHTML = d.tower.map((name, i) =>
+    `<div class="row ${i === 0 ? 'now' : ''}"><span class="dot">${i + 1}</span>${name}</div>`).join('');
+}
+function setExpr(name) {
+  document.querySelectorAll('.expr').forEach(g =>
+    g.style.display = g.classList.contains('expr-' + name) ? '' : 'none');
+}
+function setMode(mode) {
+  stage.dataset.mode = mode;
+  document.querySelectorAll('[data-set-mode]').forEach(b =>
+    b.classList.toggle('on', b.dataset.setMode === mode));
+  document.getElementById('stamp').classList.remove('show');
+  document.getElementById('toast').classList.remove('show');
+  setExpr(mode === 'wrong' ? 'angry' : mode === 'correct' ? 'love' : 'normal');
+  applyLang();
+}
+document.querySelectorAll('[data-set-mode]').forEach(b =>
+  b.addEventListener('click', () => setMode(b.dataset.setMode)));
+document.querySelectorAll('[data-lang]').forEach(b =>
+  b.addEventListener('click', () => {
+    lang = b.dataset.lang;
+    document.querySelectorAll('[data-lang]').forEach(x => x.classList.toggle('on', x === b));
+    applyLang();
+  }));
+document.getElementById('btn-safe').addEventListener('click', e => {
+  stage.classList.toggle('show-safe'); e.currentTarget.classList.toggle('on');
+});
+document.getElementById('btn-dims').addEventListener('click', e => {
+  stage.classList.toggle('show-dims'); e.currentTarget.classList.toggle('on');
+});
+document.getElementById('choice-wrong').addEventListener('click', () => {
+  setMode('wrong');
+  const flyer = document.getElementById('flyer');
+  flyer.style.opacity = '1';
+  flyer.animate([
+    { transform:'translate(0,0) rotate(0deg)' },
+    { transform:'translate(26cqw,-16cqw) rotate(340deg)', offset:.45 },
+    { transform:'translate(44cqw,6cqw) rotate(700deg)', offset:.75 },
+    { transform:'translate(52cqw,26cqw) rotate(900deg)' }
+  ], { duration:1100, easing:'cubic-bezier(.2,.7,.4,1)', fill:'forwards' })
+  .onfinish = () => { document.getElementById('stamp').classList.add('show'); };
+});
+document.getElementById('choice-correct').addEventListener('click', () => {
+  setMode('correct');
+  document.getElementById('toast').classList.add('show');
+  document.querySelector('.comp').classList.add('joined');
+  document.querySelector('.comp').textContent = '狐';
+});
+
+/* ===== 중앙 Canvas 등반 데모 (360×640 논리 좌표) ===== */
+const ctx = document.getElementById('game').getContext('2d');
+ctx.scale(2, 2);
+let t = 0, floor = 87, combo = 24;
+const gaugeFill = document.getElementById('gauge-fill');
+const gaugePct = document.getElementById('gauge-pct');
+function draw() {
+  t += 1 / 60;
+  const climbing = stage.dataset.mode === 'climb';
+  const speed = climbing ? 130 : 0;
+  const scroll = (t * speed) % 64;
+  const grad = ctx.createLinearGradient(0, 0, 0, 640);
+  grad.addColorStop(0, '#241547'); grad.addColorStop(.6, '#3a2060'); grad.addColorStop(1, '#5a2c4d');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 360, 640);
+  ctx.fillStyle = '#ffe9b8'; ctx.beginPath(); ctx.arc(292, 92, 34, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,233,184,.18)'; ctx.beginPath(); ctx.arc(292, 92, 56, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  for (let i = 0; i < 36; i++) {
+    const sx = (i * 97) % 360, sy = ((i * 61 + t * speed * .25) % 640);
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  // 계단 (좌우 교대)
+  for (let i = -1; i < 12; i++) {
+    const y = i * 64 + scroll;
+    const left = ((i + Math.floor(t * speed / 64)) % 2 + 2) % 2 === 0;
+    const x = left ? 46 : 196;
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + 4, y + 16, 118, 14);
+    ctx.fillStyle = i % 5 === 3 ? '#8a5a3b' : '#e8ddff';
+    ctx.fillRect(x, y, 118, 14);
+    ctx.fillStyle = '#ff8a3d'; ctx.fillRect(x, y, 118, 4);
+    if (i % 5 === 3) { // 금간 계단
+      ctx.strokeStyle = '#4a2c14'; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(x + 30, y); ctx.lineTo(x + 52, y + 8); ctx.lineTo(x + 44, y + 14); ctx.stroke();
+    }
+  }
+  // 플레이어 (계단 사이를 튀어 오름)
+  const bounce = Math.abs(Math.sin(t * 5.2));
+  const px = 180 + Math.sin(t * 2.6) * 74;
+  const py = 452 - bounce * 46;
+  if (climbing && bounce > .86) { // 번개 대시 궤적
+    ctx.strokeStyle = 'rgba(255,210,61,.9)'; ctx.lineWidth = 4; ctx.beginPath();
+    ctx.moveTo(px - 66, py + 34); ctx.lineTo(px - 34, py + 16); ctx.lineTo(px - 48, py + 16);
+    ctx.lineTo(px - 14, py - 6); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffd23d'; ctx.beginPath(); ctx.arc(px, py - 26, 15, 0, 7); ctx.fill(); // 머리
+  ctx.fillStyle = '#2ec4b6'; ctx.fillRect(px - 13, py - 12, 26, 34); // 몸통
+  ctx.fillStyle = '#241203'; ctx.fillRect(px - 13, py + 22, 10, 16); ctx.fillRect(px + 3, py + 22, 10, 16);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px - 5, py - 29, 2.6, 0, 7); ctx.arc(px + 6, py - 29, 2.6, 0, 7); ctx.fill();
+  // HUD 수치
+  if (climbing && Math.floor(t * 2) !== Math.floor((t - 1 / 60) * 2)) {
+    floor = Math.min(99, floor + (Math.random() < .5 ? 1 : 0));
+    combo += 1;
+    document.getElementById('floor-num').textContent = floor;
+    document.getElementById('combo-num').textContent = combo;
+  }
+  const pct = Math.round(40 + Math.sin(t * 1.4) * 34 + 20);
+  gaugeFill.style.width = pct + '%';
+  gaugePct.textContent = pct + '%';
+  requestAnimationFrame(draw);
+}
+applyLang();
+draw();
+</script>
+</body>
+</html>
