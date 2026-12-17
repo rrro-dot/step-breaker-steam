@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Step Breaker: Royal Tower — Steam CENTERED_WINGS</title>
-<!-- 왕실 탑 테마 확정 (이종족 막내 왕자 + 장신 누님 보스 8+1). 엔진 DOM id와 palette.js 리사이즈는 불변, 스테이지 목표 층수는 src/themes/royal_tower/stages.js 데이터 주도. -->
+<!-- 왕실 탑 테마 확정 (이종족 막내 왕자 + 장신 누님 보스 8+1). 엔진 DOM id와 palette.js 리사이즈는 불변, 스테이지 데이터는 src/steam/data/stages.json 단일 소스. -->
 <style>
     @font-face {
       font-family: 'DazelDS15';
@@ -122,6 +122,7 @@
       padding: 16px; text-align: center; overflow-y: auto;
     }
     .overlay.hidden { display: none !important; pointer-events: none !important; }
+    #btnAssistBoss.hidden { display: none !important; }
     .tag-line { font-size: 10px; color: #9AD4F5; letter-spacing: 1.5px; font-weight: 800; margin-bottom: 2px; }
     .title-big { margin: 0 0 6px; font-family: 'SBEmoji12', 'DazelDS15', sans-serif; font-size: 22px; font-weight: 900; color: #F2B632; }
     .kick-tip-pill {
@@ -598,6 +599,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
               <div class="info-row"><span>획득 골드</span><span id="goGold" class="mono" style="color:#F2B632;font-weight:800;">0 G</span></div>
             </div>
             <button id="btnRestart" type="button" class="arcade-btn btn-start">↻ 즉시 재시작 (Space / Enter / R)</button>
+            <button id="btnAssistBoss" type="button" class="arcade-btn btn-start hidden">👑 보스 직행 (어시스트)</button>
           </div>
 </div>
 
@@ -628,7 +630,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
       <h2 class="boss-name" id="bossName">라비</h2>
     </div>
     <div class="boss-wrap" id="bossStandingWrap" data-expr="normal">
-      <img id="bossStanding" class="bpm-bounce" src="./assets/steam_waifu/boss_1f_idle.png" alt="스테이지 보스 스탠딩">
+      <img id="bossStanding" class="bpm-bounce" src="./assets/steam_waifu/1f_rabi_idle.png" alt="스테이지 보스 스탠딩">
       <div id="bossPlaceholder" class="char-placeholder boss-placeholder bpm-bounce art-missing" aria-label="보스 스탠딩 자리 (플레이스홀더)">
         <div class="silhouette">🐰</div>
         <div class="ph-label">보스 스탠딩 일러스트 (아트 미납품)</div>
@@ -740,10 +742,12 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 </div>
 <script>window.__STEAM_CENTERED_WINGS__ = true;</script>
 <script type="module">
-  import { STAGE_TARGETS } from './src/themes/royal_tower/stages.js';
-  // Neutral stage targets for the engine (data-driven targetFloors; core
-  // stays theme-free). Must be set before game.js evaluates.
+  import { STAGE_TARGETS, STAGE_PARAMS } from './src/steam/data/stages.js';
+  // Neutral stage targets + difficulty/gimmick params for the engine
+  // (stages.json is the single source; core stays theme-free).
+  // Must be set before game.js evaluates.
   window.__STEAM_STAGE_TARGETS__ = STAGE_TARGETS;
+  window.__STEAM_STAGE_PARAMS__ = STAGE_PARAMS;
   await import('./src/game.js');
   const { initSteamDialogue } = await import('./src/steam/dialogue.js');
   const { initSteamHud } = await import('./src/steam/hud.js');
@@ -751,8 +755,12 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
   // Locale: ?lang=zh-CN / ?lang=en (default ko).
   const lang = new URLSearchParams(location.search).get('lang');
   const locale = ['ko','zh-CN','en'].includes(lang) ? lang : 'ko';
-  initSteamHud({ locale, bpm: 128 });
-  initSteamDialogue({ stageData: stage1, locale });
+  const hud = initSteamHud({ locale });
+  initSteamDialogue({ stageData: stage1, locale,
+    knockbackMult: () => {
+      const s = hud && hud.getCurrentStage();
+      return s && s.boss ? s.boss.knockbackMult : 1;
+    } });
 </script>
 </body>
 </html>

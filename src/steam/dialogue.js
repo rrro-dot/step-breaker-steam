@@ -26,7 +26,13 @@ const STRINGS = {
         choiceHint: '↑↓ / W·S: select · Enter / Space: confirm', wrongReason: 'Wrong answer! Launched by the boss!' },
 };
 
-export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0 } = {}) {
+export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0, knockbackMult = 1 } = {}) {
+  // boss.knockbackMult from stages.json; may be a function so the current
+  // stage's value is read at answer time.
+  const resolveKnockbackMult = () => {
+    const v = typeof knockbackMult === 'function' ? knockbackMult() : knockbackMult;
+    return (Number.isFinite(v) && v > 0) ? v : 1;
+  };
   const stage = document.getElementById('stage');
   if (!stage || !stageData || document.getElementById('dlgOverlay')) return null;
   const S = STRINGS[locale] || STRINGS.ko;
@@ -141,7 +147,8 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0 
       // existing comic knockback death via a neutral event (see game.js).
       close();
       window.dispatchEvent(new CustomEvent('steam:wrong-choice',
-        { detail: { bossId: stageData.bossId, reason: S.wrongReason } }));
+        { detail: { bossId: stageData.bossId, reason: S.wrongReason,
+                    knockbackMult: resolveKnockbackMult() } }));
     }
   }
 

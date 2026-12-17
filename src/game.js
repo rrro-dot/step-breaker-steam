@@ -67,6 +67,65 @@ function steamBossIntervalFor(idx) {
 function resetBossFloor() { steamStageIdx = 0; S.nextBossFloor = steamBossIntervalFor(0); }
 function advanceBossFloor() { steamStageIdx += 1; S.nextBossFloor += steamBossIntervalFor(steamStageIdx); }
 
+// STEAM PATCH (neutral params): per-stage difficulty/gimmick numbers + skin
+// key, injected as window.__STEAM_STAGE_PARAMS__ (see src/steam/data/).
+// Absent (mobile/endless) every helper below returns null/1 and generation
+// keeps its original hardcoded probabilities.
+const STEAM_STAGE_PARAMS = (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__
+  && Array.isArray(window.__STEAM_STAGE_PARAMS__) && window.__STEAM_STAGE_PARAMS__.length)
+  ? window.__STEAM_STAGE_PARAMS__ : null;
+function steamStageIdxForFloor(floor) {
+  if (!STEAM_STAGE_TARGETS) return -1;
+  let acc = 0;
+  for (let i = 0; i < STEAM_STAGE_TARGETS.length; i++) {
+    acc += STEAM_STAGE_TARGETS[i];
+    if (floor <= acc) return i;
+  }
+  return STEAM_STAGE_TARGETS.length; // endless
+}
+function steamParamsForFloor(floor) {
+  if (!STEAM_STAGE_PARAMS) return null;
+  const i = steamStageIdxForFloor(floor);
+  return (i >= 0 && i < STEAM_STAGE_PARAMS.length) ? STEAM_STAGE_PARAMS[i] : null;
+}
+function steamDifficultyForFloor(floor) {
+  const p = steamParamsForFloor(floor);
+  return (p && p.difficulty) || null;
+}
+function steamGaugeDrainMult() {
+  const d = steamDifficultyForFloor(S.floor || 0);
+  const m = d && Number(d.gaugeDrainMult);
+  return (Number.isFinite(m) && m > 0) ? m : 1;
+}
+function steamDarknessActive() {
+  const p = steamParamsForFloor(S.floor || 0);
+  return !!(p && p.gimmicks && p.gimmicks.darknessMode);
+}
+// Skin hook: current zone skin key (shell maps it to wing CSS; stair/mob
+// skins fall back to the default set until zone assets exist).
+function steamSkinKey() {
+  const p = steamParamsForFloor(S.floor || 0);
+  return (p && p.skinKey) || 'default';
+}
+// Final-stage barrage: flag + stub only (projectile pattern TBD).
+let steamBarrageTimer = 0;
+function spawnFinalBarrage() {
+  S.steamBarrageCount = (S.steamBarrageCount || 0) + 1; // stub: no projectiles yet
+}
+function steamUpdateBarrage(dt) {
+  const p = steamParamsForFloor(S.floor || 0);
+  if (!p || !p.gimmicks || !p.gimmicks.barrageMode || S.state !== 'PLAYING') {
+    steamBarrageTimer = 0;
+    return;
+  }
+  steamBarrageTimer += dt;
+  const interval = Number(p.gimmicks.barrageIntervalSec) || 1.6;
+  if (steamBarrageTimer >= interval) {
+    steamBarrageTimer = 0;
+    spawnFinalBarrage();
+  }
+}
+
 const workspaceEl = document.getElementById('workspace');
 const cabinetEl = document.getElementById('cabinet');
 const viewportWrap = document.getElementById('viewportWrap');
@@ -505,8 +564,12 @@ function createStair(idx) {
   }
 
   // 일반 랜덤 구간 방향 결정 및 좌우 경계 보정
+  // STEAM PATCH: difficulty.turnRate replaces the hardcoded turn probability.
+  const steamDiff = steamDifficultyForFloor(idx);
   if (!patternKind) {
-    if (Math.random() < (idx < 6 ? 0.34 : 0.46)) dir = -dir;
+    const turnP = steamDiff && Number.isFinite(steamDiff.turnRate)
+      ? steamDiff.turnRate : (idx < 6 ? 0.34 : 0.46);
+    if (Math.random() < turnP) dir = -dir;
     if (prev.x > STEP_X * 4) dir = -1;
     if (prev.x < -STEP_X * 4) dir = 1;
   }
@@ -517,6 +580,8 @@ function createStair(idx) {
     const r = Math.random();
     const crumbleP = S.forkSafeFloors > 0 ? 0 : (idx >= 16 ? 0.12 : 0);
     if (r < crumbleP) type = 'crumble';
+    // NOTE: difficulty.carpetRate has no matching generator parameter yet
+    // (boss_carpet stairs are the fixed 5-step approach); left as a data hook.
     else if (r < crumbleP + 0.12) type = 'gold';
   }
 
@@ -531,9 +596,17 @@ function createStair(idx) {
       : Math.min(0.55, 0.30 + (idx - PATTERN_CHUNK_CFG.highFloorHeavyThreshold) * 0.0035);
     if (Math.random() < heavyP) enemy = makeEnemy('goblin', 2);
     else enemy = makeEnemy(Math.random() < 0.5 ? 'slime' : 'crate', 1);
-  } else if (idx >= 14 && type === 'normal' && prev.type !== 'fork' && !prev.enemy) {
+  } else if (idx >= 14 && type === 'normal' && prev.type !== 'fork'
+      // STEAM PATCH: difficulty.enemyChainRate allows back-to-back enemies.
+      && (!prev.enemy || (steamDiff && Math.random() < (steamDiff.enemyChainRate || 0)))) {
     const er = Math.random();
-    if (er < 0.09) enemy = makeEnemy('goblin', 2);
+    if (steamDiff) {
+      // STEAM PATCH: difficulty.enemy2HitRate / enemy1HitRate split.
+      const p2 = steamDiff.enemy2HitRate || 0;
+      const p1 = steamDiff.enemy1HitRate || 0;
+      if (er < p2) enemy = makeEnemy('goblin', 2);
+      else if (er < p2 + p1) enemy = makeEnemy(Math.random() < 0.5 ? 'slime' : 'crate', 1);
+    } else if (er < 0.09) enemy = makeEnemy('goblin', 2);
     else if (er < 0.18) enemy = makeEnemy('slime', 1);
     else if (er < 0.25) enemy = makeEnemy('crate', 1);
   }
@@ -543,7 +616,9 @@ function createStair(idx) {
   const prev2 = idx >= 2 ? S.stairs[idx - 2] : null;
   const twoConsecCracked = prev.type === 'cracked' && prev2 && prev2.type === 'cracked';
   if (
-    idx >= CRACKED_STAIR_MIN_FLOOR &&
+    // STEAM PATCH: difficulty.crackedRate governs from the stage start
+    // (the 30F floor gate would nullify early-stage rates).
+    (steamDiff || idx >= CRACKED_STAIR_MIN_FLOOR) &&
     type === 'normal' &&
     !enemy &&
     !isShopFloor &&
@@ -551,7 +626,8 @@ function createStair(idx) {
     prev.type !== 'fork' &&
     !twoConsecCracked &&
     S.forkSafeFloors <= 0 &&
-    Math.random() < CRACKED_STAIR_CHANCE
+    Math.random() < (steamDiff && Number.isFinite(steamDiff.crackedRate)
+      ? steamDiff.crackedRate : CRACKED_STAIR_CHANCE)
   ) {
     type = 'cracked';
   }
@@ -1240,6 +1316,11 @@ function finalizeGameOver() {
   document.getElementById('goGold').textContent = `${S.gold} G`;
   gameOverOverlay.classList.remove('hidden');
   updatePanel();
+  // STEAM PATCH: shell counts consecutive fails per stage for the assist.
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    window.dispatchEvent(new CustomEvent('steam:game-over',
+      { detail: { floor: S.floor, stageIndex: steamStageIdxForFloor(S.floor) } }));
+  }
 }
 
 function trySkipDying() {
@@ -1248,14 +1329,16 @@ function trySkipDying() {
   return true;
 }
 
-function triggerGameOver(reason, kind = 'fall', dir = S.player.dir) {
+function triggerGameOver(reason, kind = 'fall', dir = S.player.dir, knockbackMult = 1) {
+  // STEAM PATCH: boss.knockbackMult scales the comic launch (default 1).
+  const kbMult = (Number.isFinite(knockbackMult) && knockbackMult > 0) ? knockbackMult : 1;
   if (S.state === 'DYING' || S.state === 'GAMEOVER') return;
   clearPendingDir();
   heldDirs.left = false;
   heldDirs.right = false;
   S.state = 'DYING';
   S.hitStopTimer = DYING_CFG.hitStop;
-  S.cam.shake = 10;
+  S.cam.shake = 10 * (kind === 'knockback' ? kbMult : 1);
   S.player.hitFlash = 14;
   S.player.lungeX = 0;
   const moveDir = dir === -1 ? -1 : 1;
@@ -1267,8 +1350,8 @@ function triggerGameOver(reason, kind = 'fall', dir = S.player.dir) {
     reason,
     elapsed: 0,
     dir: moveDir,
-    vx: isKnock ? moveDir * 7.4 : 0,
-    vy: isKnock ? -9.6 : 0,
+    vx: isKnock ? moveDir * 7.4 * kbMult : 0,
+    vy: isKnock ? -9.6 * kbMult : 0,
     rot: 0,
     rotDir: moveDir,
     flashFrames: DYING_CFG.flashFrames,
@@ -1306,13 +1389,40 @@ function steamBroadcastFloor() {
   if (!STEAM_STAGE_TARGETS || S.floor === steamLastBroadcastFloor) return;
   steamLastBroadcastFloor = S.floor;
   window.dispatchEvent(new CustomEvent('steam:floor-changed',
-    { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor, stageIndex: steamStageIdx } }));
+    { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor, stageIndex: steamStageIdx,
+                skinKey: steamSkinKey() } }));
 }
 if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
   window.addEventListener('steam:wrong-choice', (e) => {
     if (S.state !== 'PLAYING' && S.state !== 'AUTO_MOVE') return;
     if (S.paused) togglePause();
-    triggerGameOver((e.detail && e.detail.reason) || '오답!', 'knockback', 1);
+    triggerGameOver((e.detail && e.detail.reason) || '오답!', 'knockback', 1,
+      e.detail && e.detail.knockbackMult);
+  });
+  // Assist ("boss direct"): after repeated fails in one stage the shell
+  // offers a jump straight to that stage's boss floor.
+  window.addEventListener('steam:assist-boss', (e) => {
+    if (!STEAM_STAGE_TARGETS) return;
+    const idx = Math.max(0, Math.min(STEAM_STAGE_TARGETS.length - 1,
+      Math.floor((e.detail && e.detail.stageIndex) || 0)));
+    startGame();
+    steamStageIdx = idx;
+    S.nextBossFloor = STEAM_STAGE_TARGETS.slice(0, idx + 1).reduce((a, n) => a + n, 0);
+    S.floor = S.nextBossFloor;
+    S.hasStartedClimbing = true;
+    ensureStairs();
+    S.player.x = S.stairs[S.floor].x;
+    S.player.y = S.stairs[S.floor].y;
+    S.player.dir = S.stairs[S.floor].dirFromPrev;
+    S.cam.x = S.player.x;
+    S.cam.y = S.player.y;
+    requestInterpSnap();
+    const bType = getBossTypeForFloor(S.nextBossFloor);
+    advanceBossFloor();
+    ensureStairs();
+    startBossStage(bType);
+    steamLastBroadcastFloor = -1;
+    steamBroadcastFloor();
   });
 }
 
@@ -1323,6 +1433,7 @@ function updateFixed(dt) {
   if (S.paused) return; // 일시정지: 로직 전체 동결 (렌더는 계속)
   S.tickCount++;
   steamBroadcastFloor(); // STEAM PATCH: wing HUD sync (no-op without stage targets)
+  steamUpdateBarrage(dt); // STEAM PATCH: final-stage barrage flag/stub
   Lighting.update(dt);
   if (S.gameOverLockout > 0) S.gameOverLockout = Math.max(0, S.gameOverLockout - dt);
   if (S.borderFlash.timer > 0) S.borderFlash.timer = Math.max(0, S.borderFlash.timer - dt);
@@ -1532,7 +1643,7 @@ function updateFixed(dt) {
     if (S.feverTimer > 0) {
       S.crackedTimer = 0;
     } else if (S.hasStartedClimbing && S.landingTimerGrace <= 0) {
-      S.timeGauge -= getDrainPerSec() * dt;
+      S.timeGauge -= getDrainPerSec() * steamGaugeDrainMult() * dt; // STEAM PATCH: difficulty.gaugeDrainMult
       if (S.timeGauge <= 0) { S.timeGauge = 0; triggerGameOver('시간 게이지가 소진되었습니다!', 'knockback', -S.player.dir); return; }
       const cur = S.stairs[S.floor];
       if (cur && cur.type === 'crumble') {
@@ -2019,7 +2130,10 @@ function render() {
   const worldTopY = Math.round((hudBottomScreen - anchorY) / zoom);
 
   // 실시간 2D 점광원 수집 시작 (확대된 계단 간격·발판 폭에 맞춰 worldLightScale 적용)
-  Lighting.beginFrame(VIEWPORT_CFG.worldLightScale || 1.25);
+  // STEAM PATCH: gimmicks.darknessMode narrows light radius + ambient.
+  const steamDark = steamDarknessActive();
+  Lighting.ambient = steamDark ? 0.12 : 0.28;
+  Lighting.beginFrame((VIEWPORT_CFG.worldLightScale || 1.25) * (steamDark ? 0.55 : 1));
   if (S.state === 'AUTO_MOVE' || S.lightningBolt.timer > 0) {
     Lighting.addLight(ox + S.player.x, oy + S.player.y - 22, 185, 1.95, 'cool', 42);
   }
@@ -2202,7 +2316,7 @@ function updateLightningButtonUI() {
 }
 
 function updatePanel() {
-  document.getElementById('readDrain').textContent = `${getDrainPerSec().toFixed(2)} /s`;
+  document.getElementById('readDrain').textContent = `${(getDrainPerSec() * steamGaugeDrainMult()).toFixed(2)} /s`;
   document.getElementById('readRecover').textContent = `+${getRecoveryPerStep().toFixed(2)}`;
   document.getElementById('readKickKO').textContent = `${S.kickKOs} KO`;
   document.getElementById('readBossBest').textContent = `${S.bossKOs} / ${S.bestFloor}F`;
