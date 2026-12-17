@@ -425,6 +425,7 @@ body{display:flex;align-items:center;justify-content:center;}
 .steam-hidden{display:none !important;} /* top bar + dev/balance panel: ids kept for game.js, not shown */
 
 </style>
+<link rel="stylesheet" href="./src/steam/dialogue.css">
 </head>
 <body>
 <div id="safeAreaProbe" class="safe-area-probe" aria-hidden="true"></div>
@@ -613,7 +614,7 @@ body{display:flex;align-items:center;justify-content:center;}
     </div>
     <h3>합류한 동료</h3>
     <div class="companions"><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div></div>
-    <p class="wing-note">윙은 아직 게임 상태와 연동되지 않은 정적 플레이스홀더입니다. 대화·선택지 레이어도 미구현입니다.</p>
+    <p class="wing-note">윙은 아직 게임 상태와 연동되지 않은 정적 플레이스홀더입니다. 대화·선택지 레이어는 우상단 버튼 또는 T 키로 열 수 있습니다 (가안).</p>
     <div class="controls-hint">
       <b>←</b> <b>→</b> / <b>A</b> <b>D</b> 좌우 등반·공격<br>
       <b>Space</b> 번개 돌진 · <b>Enter</b> 시작/선택 · <b>P</b> 일시정지
@@ -716,5 +717,12 @@ body{display:flex;align-items:center;justify-content:center;}
 </div>
 <script>window.__STEAM_CENTERED_WINGS__ = true;</script>
 <script type="module" src="./src/game.js"></script>
+<script type="module">
+  import { initSteamDialogue } from './src/steam/dialogue.js';
+  import stage1 from './src/themes/steam_waifu/dialogues.stage1.js';
+  // Locale: ?lang=zh-CN / ?lang=en (default ko). Theme/lines are still draft.
+  const lang = new URLSearchParams(location.search).get('lang');
+  initSteamDialogue({ stageData: stage1, locale: ['ko','zh-CN','en'].includes(lang) ? lang : 'ko' });
+</script>
 </body>
 </html>
