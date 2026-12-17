@@ -488,6 +488,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 
 </style>
 <link rel="stylesheet" href="./src/steam/dialogue.css">
+<link rel="stylesheet" href="./src/steam/flow.css">
 </head>
 <body>
 <div id="safeAreaProbe" class="safe-area-probe" aria-hidden="true"></div>
@@ -751,16 +752,24 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
   await import('./src/game.js');
   const { initSteamDialogue } = await import('./src/steam/dialogue.js');
   const { initSteamHud } = await import('./src/steam/hud.js');
+  const { initSteamFlow } = await import('./src/steam/flow.js');
   const { default: stage1 } = await import('./src/themes/royal_tower/dialogues.stage1.js');
-  // Locale: ?lang=zh-CN / ?lang=en (default ko).
-  const lang = new URLSearchParams(location.search).get('lang');
+  const { default: flowText } = await import('./src/themes/royal_tower/flowText.js');
+  // Locale: ?lang=zh-CN / ?lang=en (default ko). ?dev=1 unlocks all stages
+  // and endless mode for testing.
+  const params = new URLSearchParams(location.search);
+  const lang = params.get('lang');
   const locale = ['ko','zh-CN','en'].includes(lang) ? lang : 'ko';
   const hud = initSteamHud({ locale });
-  initSteamDialogue({ stageData: stage1, locale,
+  initSteamDialogue({ stageData: stage1, stageIndex: 0, locale,
     knockbackMult: () => {
       const s = hud && hud.getCurrentStage();
       return s && s.boss ? s.boss.knockbackMult : 1;
     } });
+  // Scene state machine (title/intro/climb/boss/talk/endings). Only stage 1
+  // has dialogue data so far; later stages skip VICTORY_TALK to the shop.
+  initSteamFlow({ locale, flowText, dialogueStages: [0],
+    dev: params.get('dev') === '1' });
 </script>
 </body>
 </html>

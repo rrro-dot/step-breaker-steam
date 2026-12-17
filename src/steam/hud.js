@@ -103,8 +103,11 @@ export function initSteamHud({ locale = 'ko' } = {}) {
     if (bossArt && s.boss.assets) bossArt.setSrc(s.boss.assets.idle);
   }
 
+  let forceEndless = false; // shell endless mode runs the 100F cycle from 0F
   function render(floor) {
-    const at = stageAtFloor(floor);
+    const at = forceEndless
+      ? { index: STAGES.length, stage: null, progress: floor, endless: true }
+      : stageAtFloor(floor);
     bindStage(at);
     if (at.endless) {
       codeEl.textContent = '∞';
@@ -162,6 +165,7 @@ export function initSteamHud({ locale = 'ko' } = {}) {
   render(0);
   window.addEventListener('steam:floor-changed', (e) => {
     const floor = e.detail && Number(e.detail.floor);
+    forceEndless = !!(e.detail && e.detail.endless);
     if (Number.isFinite(floor)) render(floor);
   });
 

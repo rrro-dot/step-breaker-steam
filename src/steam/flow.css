@@ -1,0 +1,49 @@
+/* Steam scene-flow overlays (title/intro/menus/pause/epilogue) over the
+   CENTERED_WINGS stage. Royal palette vars come from steam.html :root. */
+.flow-overlay{position:absolute;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
+  background:radial-gradient(90% 90% at 50% 35%,rgba(201,42,66,.22),transparent 60%),rgba(10,9,15,.88);
+  color:var(--royal-ivory,#F6F1E7);font-family:var(--font-ui,sans-serif)}
+.flow-overlay.open{display:flex}
+.flow-panel{display:flex;flex-direction:column;align-items:center;gap:.9cqw;max-width:72%;text-align:center}
+.flow-logo{font-family:var(--font-display,sans-serif);font-size:5.2cqw;line-height:1.05;color:var(--royal-gold,#E5B84B);
+  text-shadow:.35cqw .35cqw 0 #000;letter-spacing:.02em}
+.flow-sub{font-size:1.25cqw;color:#cfc2f2;font-weight:700}
+.flow-menu{display:flex;flex-direction:column;gap:.65cqw;min-width:24cqw;margin-top:.6cqw}
+.flow-btn{background:var(--royal-panel,#1d192b);color:var(--royal-ivory,#F6F1E7);
+  border:3px solid rgba(246,241,231,.35);padding:.85cqw 1.4cqw;font-size:1.45cqw;font-weight:900;
+  cursor:pointer;font-family:inherit;box-shadow:4px 4px 0 #000;text-align:left}
+.flow-btn:hover:not(:disabled),.flow-btn.selected{background:var(--royal-crimson,#C92A42);
+  border-color:var(--royal-gold,#E5B84B);transform:translateX(.35cqw)}
+.flow-btn:disabled{opacity:.38;cursor:not-allowed}
+.flow-btn .flow-lock{float:right;font-size:1.05cqw;color:var(--royal-gold,#E5B84B)}
+.flow-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.7cqw;min-width:38cqw}
+.flow-stage-btn{text-align:center}
+.flow-stage-btn small{display:block;font-size:.95cqw;font-weight:700;color:#cfc2f2;margin-top:.2cqw}
+.flow-intro-emoji{font-size:7cqw;line-height:1}
+.flow-intro-text{font-size:1.8cqw;line-height:1.6;font-weight:800;max-width:52cqw;min-height:3.2em}
+.flow-row{display:flex;gap:.7cqw;align-items:center;justify-content:center;flex-wrap:wrap}
+.flow-list{text-align:left;font-size:1.2cqw;line-height:1.9;font-weight:700;min-width:30cqw}
+.flow-list .dim{color:#8d84ad}
+.flow-setting{display:flex;gap:1cqw;align-items:center;justify-content:space-between;min-width:30cqw;
+  font-size:1.25cqw;font-weight:800}
+.flow-setting select,.flow-setting input{font-size:1.15cqw;padding:.35cqw .6cqw}
+#flowDirectBtn{position:absolute;right:1.2cqw;bottom:1.2cqw;z-index:65;display:none;
+  background:var(--royal-gold,#E5B84B);color:var(--royal-black,#14121D);border:3px solid var(--royal-ivory,#F6F1E7);
+  padding:.6cqw 1.1cqw;font-size:1.15cqw;font-weight:1000;cursor:pointer;box-shadow:4px 4px 0 #000;font-family:inherit}
+#flowDirectBtn.open{display:block}
+#flowTutorial{position:absolute;left:50%;bottom:14%;transform:translateX(-50%);z-index:64;display:none;
+  background:rgba(20,18,29,.92);border:3px solid var(--royal-gold,#E5B84B);border-radius:1cqw;
+  padding:.8cqw 1.4cqw;font-size:1.25cqw;font-weight:900;color:var(--royal-ivory,#F6F1E7);pointer-events:none;
+  box-shadow:6px 6px 0 rgba(0,0,0,.5);white-space:nowrap}
+#flowTutorial.open{display:block}
+#flowTaunt{position:absolute;right:4%;top:16%;z-index:66;display:none;max-width:30cqw;
+  background:var(--royal-ivory,#F6F1E7);color:var(--royal-black,#14121D);border:3px solid var(--royal-crimson,#C92A42);
+  border-radius:1.2cqw;padding:1cqw 1.3cqw;font-size:1.35cqw;font-weight:900;pointer-events:none;
+  box-shadow:6px 6px 0 rgba(0,0,0,.5)}
+#flowTaunt.open{display:block}
+#flowBanner{position:absolute;left:50%;top:12%;transform:translateX(-50%);z-index:78;display:none;
+  background:var(--royal-gold,#E5B84B);color:var(--royal-black,#14121D);border:3px solid var(--royal-ivory,#F6F1E7);
+  padding:.9cqw 1.8cqw;font-size:1.7cqw;font-weight:1000;box-shadow:6px 6px 0 rgba(0,0,0,.55);pointer-events:none;
+  white-space:nowrap}
+#flowBanner.open{display:block}
+.flow-cg{font-size:6cqw;line-height:1.2}

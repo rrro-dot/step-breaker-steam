@@ -15,7 +15,7 @@ import {
 import { SFX, ensureAudio } from './audio.js';
 import { Lighting, bakeProceduralSprite, drawLitSprite } from './lighting.js';
 import { BulletImpactFX, CritHitFX, LightningDashFX, PixelFX, drawBannerAndBorder, drawRaymanHero, drawWithPose } from './pixelfx.js';
-import { S, Sprites, clearPendingDir, drawFeverFrame, drawShieldShards, drawSpriteFrame, flashBorder, gameOverOverlay, notifyShieldBroken, openShop, shopOverlay, showBanner, startGame, startOverlay, updatePanel, requestInterpSnap } from './game.js';
+import { S, Sprites, clearPendingDir, drawFeverFrame, drawShieldShards, drawSpriteFrame, flashBorder, gameOverOverlay, notifyShieldBroken, openShop, shopOverlay, showBanner, startGame, startOverlay, steamOnBossCleared, updatePanel, requestInterpSnap } from './game.js';
 
 function getBossLayout() {
   const isPC = VIEW.isPC;
@@ -226,6 +226,11 @@ function startBossStage(bossType, loopOverride = null) {
   S.autoMove.remaining = 0; S.crumbleTimer = 0; S.crackedTimer = 0; S.hitStopTimer = 0; S.banner.timer = 0; PixelFX.clear(); Lighting.clearFlashes();
   S.state = 'BOSS_INTRO';
   requestInterpSnap(); // 보스 진입
+  // STEAM PATCH: shell flow layer shows the boss taunt bubble (BOSS_INTRO).
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    window.dispatchEvent(new CustomEvent('steam:boss-intro',
+      { detail: { floor: S.floor } }));
+  }
   SFX.bossWarn();
   flashBorder(PAL.redMid, BOSS_CUTIN_DUR);
   updatePanel();
@@ -951,7 +956,13 @@ function exitBossToStairs() {
   S.landingInputGrace = 0.5; S.landingTimerGrace = 0.5; S.showNextArrowHighlight = true;
   if (boss.outroResult === 'WIN') {
     S.timeGauge = 100; S.gold += Math.round(150 * getGoldMult());
-    S.isBossShop = true; openShop();
+    // STEAM PATCH: offer the clear to the dialogue layer first. If it
+    // claims it (that stage has dialogue), the reward shop waits for the
+    // dialogue outcome; stay in PLAYING so a wrong answer's knockback
+    // death can fire (the dialogue pauses via #btnPause meanwhile).
+    // Unclaimed clears open the reward shop immediately, as before.
+    if (steamOnBossCleared()) S.state = 'PLAYING';
+    else { S.isBossShop = true; openShop(); }
   } else {
     S.timeGauge = 30; S.state = 'PLAYING';
   }

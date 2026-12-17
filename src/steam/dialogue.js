@@ -1,32 +1,39 @@
 // Steam boss dialogue + 2-choice layer (DOM overlay over CENTERED_WINGS).
 //
-// Core stays theme-neutral: game code should only dispatch a neutral event,
-// e.g. window.dispatchEvent(new CustomEvent('steam:boss-cleared', {detail:{stage:1}}))
+// Core stays theme-neutral: on a story boss clear the engine dispatches a
+// cancelable neutral event, 'steam:boss-cleared' ({stageIndex, floor}).
+// This layer claims the clear (preventDefault + open) only when stageIndex
+// matches the stage it holds dialogue for; otherwise it stays silent and
+// the engine opens the reward shop immediately. On close it dispatches
+// 'steam:dialogue-closed' ({bossId, stageIndex, correct}); a wrong answer
+// then also dispatches 'steam:wrong-choice' for the knockback death.
 // Theme names, lines and choices live in src/themes/royal_tower/.
 //
-// Until boss-clear wiring exists, the layer can be opened manually with the
-// on-screen button or the T key (dev trigger). Dialogue pauses the game via
-// the existing #btnPause control and resumes only if it paused it.
+// The on-screen button / T key remain as a manual dev trigger: a manual
+// dialogue can be Esc-closed and never opens the reward shop, while an
+// auto-opened (boss-clear) dialogue ignores Esc and must be answered.
+// Dialogue pauses the game via the existing #btnPause control and resumes
+// only if it paused it.
 
 const STRINGS = {
-  ko: { button: '💬 보스 대화 (T)', hint: '클릭 / Enter 다음 · Esc 닫기',
+  ko: { button: '💬 보스 대화 (T)', hint: '클릭 / Enter 다음 · Esc 닫기', hintAuto: '클릭 / Enter 다음',
         ask: '어떻게 할까?', hero: '막내 왕자', stamp: '탈락!',
         toast: (name) => `✨ CG 해금 · ${name} 동료 합류!`,
         closeHint: '클릭 / Enter 닫고 등반 재개', retryHint: '오답! 클릭 / Enter — 튕겨 나간다!',
         choiceHint: '↑↓ / W·S 선택 · Enter / Space 확정', wrongReason: '오답! 보스에게 튕겨 나갔다!' },
-  'zh-CN': { button: '💬 Boss对话 (T)', hint: '点击 / Enter 继续 · Esc 关闭',
+  'zh-CN': { button: '💬 Boss对话 (T)', hint: '点击 / Enter 继续 · Esc 关闭', hintAuto: '点击 / Enter 继续',
         ask: '怎么办？', hero: '小王子', stamp: '出局！',
         toast: (name) => `✨ CG解锁 · ${name} 加入队伍！`,
         closeHint: '点击 / Enter 关闭并继续攀登', retryHint: '答错了！点击 / Enter —— 被弹飞！',
         choiceHint: '↑↓ / W·S 选择 · Enter / Space 确认', wrongReason: '答错了！被Boss弹飞了！' },
-  en: { button: '💬 Boss dialogue (T)', hint: 'Click / Enter: next · Esc: close',
+  en: { button: '💬 Boss dialogue (T)', hint: 'Click / Enter: next · Esc: close', hintAuto: 'Click / Enter: next',
         ask: 'What will you do?', hero: 'Youngest Prince', stamp: 'OUT!',
         toast: (name) => `✨ CG unlocked · ${name} joined!`,
         closeHint: 'Click / Enter to close and keep climbing', retryHint: 'Wrong! Click / Enter — you get launched!',
         choiceHint: '↑↓ / W·S: select · Enter / Space: confirm', wrongReason: 'Wrong answer! Launched by the boss!' },
 };
 
-export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0, knockbackMult = 1 } = {}) {
+export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', companionSlot = 0, knockbackMult = 1 } = {}) {
   // boss.knockbackMult from stages.json; may be a function so the current
   // stage's value is read at answer time.
   const resolveKnockbackMult = () => {
@@ -66,6 +73,7 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0,
   toast.textContent = S.toast(bossName);
 
   let idx = 0, phase = 'lines', wePaused = false, lastCorrect = false, selectedIdx = 0;
+  let autoOpened = false; // boss-clear dialogue: no Esc escape, must answer
 
   function setExpr(expr) {
     // Wing character art/placeholder reacts via data-expr (CSS in steam.html).
@@ -88,21 +96,31 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0,
     if (!on && wePaused && paused) bp.click();
     if (!on) wePaused = false;
   }
-  function open() {
+  let directOpened = false; // [대화창 직행] skip: flow handles the outcome
+  function open(auto = false, direct = false) {
+    autoOpened = !!auto;
+    directOpened = !!direct;
     idx = 0; phase = 'lines'; lastCorrect = false;
     choicesEl.classList.remove('open');
     fly.classList.remove('go'); stamp.classList.remove('go'); toast.classList.remove('go');
     ov.classList.add('open');
-    hint.textContent = S.hint;
+    hint.textContent = autoOpened ? S.hintAuto : S.hint;
     pauseGame(true);
     showLine(stageData.lines[0]);
+    // Flow layer records reachedDialogue on first VICTORY_TALK entry.
+    window.dispatchEvent(new CustomEvent('steam:dialogue-opened',
+      { detail: { bossId: stageData.bossId, stageIndex, auto: autoOpened, direct: directOpened } }));
   }
   function close() {
+    if (!ov.classList.contains('open')) return;
     ov.classList.remove('open');
     setExpr('normal');
     pauseGame(false);
     window.dispatchEvent(new CustomEvent('steam:dialogue-closed',
-      { detail: { bossId: stageData.bossId, correct: lastCorrect } }));
+      { detail: { bossId: stageData.bossId, stageIndex, correct: lastCorrect,
+                  auto: autoOpened, direct: directOpened } }));
+    autoOpened = false;
+    directOpened = false;
   }
   function next() {
     if (phase !== 'lines') return;
@@ -167,7 +185,9 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0,
       return;
     }
     e.preventDefault(); e.stopPropagation();
-    if (e.key === 'Escape') close();
+    // Auto-opened dialogue cannot be Esc-escaped (lines, choices and the
+    // result screen alike); only the confirm input moves it forward.
+    if (e.key === 'Escape') { if (!autoOpened) close(); }
     else if (phase === 'choices' && (e.key === 'ArrowUp' || e.key === 'ArrowDown'
         || e.key === 'w' || e.key === 'W' || e.key === 's' || e.key === 'S')) {
       selectedIdx = selectedIdx === 0 ? 1 : 0; // two choices: any move toggles
@@ -176,8 +196,21 @@ export function initSteamDialogue({ stageData, locale = 'ko', companionSlot = 0,
     else if (phase === 'choices' && (e.key === '1' || e.key === '2')) choose(Number(e.key) - 1);
     else if (e.key === 'Enter' || e.key === ' ') advance();
   }, true);
-  // Neutral hook for future core wiring; no theme names cross this boundary.
-  window.addEventListener('steam:boss-cleared', open);
+  // Boss-clear hook: claim the clear only for the stage this layer holds
+  // dialogue for. Any other stageIndex (dialogue not written yet) leaves
+  // the event unclaimed so the engine opens the reward shop right away.
+  window.addEventListener('steam:boss-cleared', (e) => {
+    if (!e.detail || e.detail.stageIndex !== stageIndex) return;
+    open(true);
+    e.preventDefault();
+  });
+  // [대화창 직행] skip (flow layer, reachedDialogue stages only): same
+  // no-Esc rules as a boss-clear dialogue; outcome goes to the flow layer.
+  window.addEventListener('steam:open-dialogue', (e) => {
+    if (!e.detail || e.detail.stageIndex !== stageIndex) return;
+    if (ov.classList.contains('open')) return;
+    open(true, true);
+  });
 
   return { open, close };
 }

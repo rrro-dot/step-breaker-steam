@@ -60,12 +60,44 @@ const STEAM_STAGE_TARGETS = (typeof window !== 'undefined' && window.__STEAM_CEN
   ? window.__STEAM_STAGE_TARGETS__.map((n) => Math.max(1, Math.floor(n) || 0)).filter((n) => n > 0)
   : null;
 let steamStageIdx = 0;
+// True in the shell's endless mode: original 100F boss cycle from floor 0,
+// no story params. Story runs keep it false (see 'steam:start-stage').
+let steamEndlessMode = false;
+// True while the dialogue layer holds a cleared story boss's reward shop:
+// the shop opens only when the dialogue closes with a correct answer
+// (see the 'steam:dialogue-closed' handler below).
+let steamPendingBossShop = false;
 function steamBossIntervalFor(idx) {
   return (STEAM_STAGE_TARGETS && idx < STEAM_STAGE_TARGETS.length)
     ? STEAM_STAGE_TARGETS[idx] : BOSS_INTERVAL;
 }
-function resetBossFloor() { steamStageIdx = 0; S.nextBossFloor = steamBossIntervalFor(0); }
+function resetBossFloor() {
+  steamStageIdx = 0; steamPendingBossShop = false;
+  S.nextBossFloor = steamBossIntervalFor(0);
+}
 function advanceBossFloor() { steamStageIdx += 1; S.nextBossFloor += steamBossIntervalFor(steamStageIdx); }
+// STEAM PATCH (neutral event): a story boss was just cleared. Offer the
+// clear to the dialogue layer as a cancelable event; it claims the clear
+// (preventDefault) only when it actually has that stage's dialogue, in
+// which case the reward shop is deferred until the dialogue closes.
+// Unclaimed (no dialogue data for the stage, no layer) returns false and
+// the caller opens the reward shop immediately, as before.
+// Guards: advanceBossFloor() already ran when the boss fight started, so
+// the cleared stage is steamStageIdx - 1, and S.floor must still be that
+// stage's cumulative boss floor. That keeps dev boss-test fights and the
+// endless 100F cycle (past the last story stage) from auto-opening a
+// dialogue, while an assist jump straight to the boss floor still counts.
+function steamOnBossCleared() {
+  if (!STEAM_STAGE_TARGETS || steamEndlessMode || typeof window === 'undefined') return false;
+  const stageIndex = steamStageIdx - 1;
+  if (stageIndex < 0 || stageIndex >= STEAM_STAGE_TARGETS.length) return false;
+  const bossFloor = STEAM_STAGE_TARGETS.slice(0, stageIndex + 1).reduce((a, n) => a + n, 0);
+  if (S.floor !== bossFloor) return false;
+  const claimed = !window.dispatchEvent(new CustomEvent('steam:boss-cleared',
+    { cancelable: true, detail: { stageIndex, floor: S.floor } }));
+  if (claimed) steamPendingBossShop = true;
+  return claimed;
+}
 
 // STEAM PATCH (neutral params): per-stage difficulty/gimmick numbers + skin
 // key, injected as window.__STEAM_STAGE_PARAMS__ (see src/steam/data/).
@@ -84,7 +116,7 @@ function steamStageIdxForFloor(floor) {
   return STEAM_STAGE_TARGETS.length; // endless
 }
 function steamParamsForFloor(floor) {
-  if (!STEAM_STAGE_PARAMS) return null;
+  if (!STEAM_STAGE_PARAMS || steamEndlessMode) return null;
   const i = steamStageIdxForFloor(floor);
   return (i >= 0 && i < STEAM_STAGE_PARAMS.length) ? STEAM_STAGE_PARAMS[i] : null;
 }
@@ -720,6 +752,12 @@ function startGame() {
   shopOverlay.classList.add('hidden');
   gameOverOverlay.classList.add('hidden');
   updatePanel();
+  // STEAM PATCH: shell flow layer tracks run starts (scene state machine).
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    steamLastBroadcastFloor = -1;
+    window.dispatchEvent(new CustomEvent('steam:run-started',
+      { detail: { floor: S.floor, endless: steamEndlessMode } }));
+  }
 }
 
 // =====================================================================
@@ -1287,9 +1325,15 @@ function pickSkill(id, rareBonus = false) {
   } else {
     S.timeGauge = Math.min(100, S.timeGauge + 25);
   }
+  const wasBossShop = !!S.isBossShop;
   S.cardUI = createEmptyCardUI();
   shopOverlay.classList.add('hidden');
   S.state = 'PLAYING';
+  // STEAM PATCH: shell advances the scene flow after a boss reward shop.
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    window.dispatchEvent(new CustomEvent('steam:shop-closed',
+      { detail: { floor: S.floor, isBossShop: wasBossShop, endless: steamEndlessMode } }));
+  }
   S.landingTimerGrace = 0.30;
   S.landingInputGrace = 0.15;
   S.showNextArrowHighlight = true;
@@ -1337,6 +1381,11 @@ function triggerGameOver(reason, kind = 'fall', dir = S.player.dir, knockbackMul
   heldDirs.left = false;
   heldDirs.right = false;
   S.state = 'DYING';
+  // STEAM PATCH: shell flow layer offers instant stage retry during DYING.
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    window.dispatchEvent(new CustomEvent('steam:dying',
+      { detail: { floor: S.floor, kind } }));
+  }
   S.hitStopTimer = DYING_CFG.hitStop;
   S.cam.shake = 10 * (kind === 'knockback' ? kbMult : 1);
   S.player.hitFlash = 14;
@@ -1381,18 +1430,30 @@ function triggerGameOver(reason, kind = 'fall', dir = S.player.dir, knockbackMul
   updatePanel();
 }
 
-// STEAM PATCH (neutral events): wing HUD floor sync + wrong-choice knockback.
-// The dialogue layer dispatches 'steam:wrong-choice'; the engine answers with
-// its existing comic knockback death. No theme names cross this boundary.
+// STEAM PATCH (neutral events): wing HUD floor sync + dialogue outcome.
+// The dialogue layer dispatches 'steam:dialogue-closed' and, on a wrong
+// answer, 'steam:wrong-choice'; the engine answers with the deferred boss
+// reward shop or its existing comic knockback death. No theme names cross
+// this boundary.
 let steamLastBroadcastFloor = -1;
 function steamBroadcastFloor() {
   if (!STEAM_STAGE_TARGETS || S.floor === steamLastBroadcastFloor) return;
   steamLastBroadcastFloor = S.floor;
   window.dispatchEvent(new CustomEvent('steam:floor-changed',
     { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor, stageIndex: steamStageIdx,
-                skinKey: steamSkinKey() } }));
+                endless: steamEndlessMode, skinKey: steamSkinKey() } }));
 }
 if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+  window.addEventListener('steam:dialogue-closed', (e) => {
+    if (!steamPendingBossShop) return; // manual (T/button) dialogue: no shop
+    steamPendingBossShop = false;
+    // Wrong answer: 'steam:wrong-choice' follows immediately and runs the
+    // knockback death (state is PLAYING, so its guard passes).
+    if (!(e.detail && e.detail.correct)) return;
+    if (S.state !== 'PLAYING' && S.state !== 'AUTO_MOVE') return; // died/restarted meanwhile
+    if (S.paused) togglePause(); // never enter SHOP paused: togglePause can't unpause there
+    S.isBossShop = true; openShop();
+  });
   window.addEventListener('steam:wrong-choice', (e) => {
     if (S.state !== 'PLAYING' && S.state !== 'AUTO_MOVE') return;
     if (S.paused) togglePause();
@@ -1421,6 +1482,39 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     advanceBossFloor();
     ensureStairs();
     startBossStage(bType);
+    steamLastBroadcastFloor = -1;
+    steamBroadcastFloor();
+  });
+  // Scene flow (shell state machine): start a story stage from its 0F, or
+  // the endless 100F cycle from floor 0. Neutral indices only.
+  window.addEventListener('steam:start-stage', (e) => {
+    if (!STEAM_STAGE_TARGETS) return;
+    const idx = Math.max(0, Math.min(STEAM_STAGE_TARGETS.length - 1,
+      Math.floor((e.detail && e.detail.stageIndex) || 0)));
+    steamEndlessMode = false;
+    startGame();
+    steamStageIdx = idx;
+    const startFloor = STEAM_STAGE_TARGETS.slice(0, idx).reduce((a, n) => a + n, 0);
+    S.nextBossFloor = startFloor + STEAM_STAGE_TARGETS[idx];
+    S.floor = startFloor;
+    S.hasStartedClimbing = startFloor > 0;
+    ensureStairs();
+    S.player.x = S.stairs[S.floor].x;
+    S.player.y = S.stairs[S.floor].y;
+    S.player.dir = S.stairs[S.floor + 1]
+      ? S.stairs[S.floor + 1].dirFromPrev : S.player.dir;
+    S.cam.x = S.player.x;
+    S.cam.y = S.player.y;
+    requestInterpSnap();
+    steamLastBroadcastFloor = -1;
+    steamBroadcastFloor();
+    updatePanel();
+  });
+  window.addEventListener('steam:start-endless', () => {
+    steamEndlessMode = true;
+    startGame();
+    steamStageIdx = STEAM_STAGE_TARGETS ? STEAM_STAGE_TARGETS.length : 0;
+    S.nextBossFloor = BOSS_INTERVAL;
     steamLastBroadcastFloor = -1;
     steamBroadcastFloor();
   });
@@ -1558,7 +1652,12 @@ function updateFixed(dt) {
     const targetBossY = getBossLayout().bossY;
     boss.introTimer -= dt;
     boss.dropY += (targetBossY - boss.dropY) * 0.22;
-    if (boss.introTimer <= 0) { boss.dropY = targetBossY; S.state = 'BOSS_FIGHT'; S.cam.shake = 8; SFX.hit(); }
+    if (boss.introTimer <= 0) { boss.dropY = targetBossY; S.state = 'BOSS_FIGHT'; S.cam.shake = 8; SFX.hit();
+      // STEAM PATCH: shell flow layer enters BOSS_FIGHT.
+      if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+        window.dispatchEvent(new CustomEvent('steam:boss-fight',
+          { detail: { floor: S.floor } }));
+      } }
     PixelFX.update(); return;
   }
   if (S.state === 'BOSS_OUTRO') {
@@ -2851,6 +2950,7 @@ export {
   showBanner,
   startGame,
   startOverlay,
+  steamOnBossCleared,
   syncViewport,
   toggleLighting,
   toggleVibration,
