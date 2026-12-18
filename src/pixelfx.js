@@ -1778,7 +1778,7 @@ function drawStair(s, ox, oy, isNext, isTele) {
       rect(sx - 6, hy - 6, 12, 3, PAL.goldMid); rect(sx - 6, hy + 3, 12, 3, PAL.goldMid);
       rect(sx - 4, hy - 3, 8, 6, PAL.blueBright);
     }
-    if (s.index === S.targetFlagFloor) {
+    if (!S.steamStory && s.index === S.targetFlagFloor) {
       rect(sx + hw - 4, sy - 28, 2, 28, PAL.flash);
       rect(sx + hw - 2, sy - 28, 22, 12, PAL.redMid);
       ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;
@@ -1823,7 +1823,7 @@ function drawStair(s, ox, oy, isNext, isTele) {
     rect(sx - 6, hy - 6, 12, 3, PAL.goldMid); rect(sx - 6, hy + 3, 12, 3, PAL.goldMid);
     rect(sx - 4, hy - 3, 8, 6, PAL.blueBright);
   }
-  if (s.index === S.targetFlagFloor) {
+  if (!S.steamStory && s.index === S.targetFlagFloor) {
     rect(sx + hw - 4, sy - 28, 2, 28, PAL.flash);
     rect(sx + hw - 2, sy - 28, 22, 12, PAL.redMid);
     ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;

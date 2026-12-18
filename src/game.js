@@ -1431,7 +1431,8 @@ function advanceOneStep(stair, isFork) {
   if (S.forkRiskFloors > 0) S.forkRiskFloors--;
   if (S.forkSafeFloors > 0) S.forkSafeFloors--;
 
-  if (!S.flagPassed && S.floor >= S.targetFlagFloor) {
+  // Best-record flag is an endless-mode remnant: never in story stages.
+  if (!steamStoryActive() && !S.flagPassed && S.floor >= S.targetFlagFloor) {
     S.flagPassed = true; S.hitStopTimer = 0.15; S.cam.shake = 6;
     SFX.best();
     showBanner('👑 NEW BEST!', `${S.floor}F 최고 기록 돌파!`, PAL.goldMid, PAL.void, 1.6);
@@ -1889,7 +1890,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     if (!STEAM_STAGE_TARGETS) return;
     const idx = Math.max(0, Math.min(STEAM_STAGE_TARGETS.length - 1,
       Math.floor((e.detail && e.detail.stageIndex) || 0)));
-    steamEndlessMode = false;
+    steamEndlessMode = false; steamSyncStoryFlag();
     startGame();
     steamStageIdx = idx;
     const startFloor = STEAM_STAGE_TARGETS.slice(0, idx).reduce((a, n) => a + n, 0);
@@ -1918,7 +1919,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     if (Number.isFinite(sec) && sec > 0) S.hitStopTimer = Math.max(S.hitStopTimer, sec);
   });
   window.addEventListener('steam:start-endless', () => {
-    steamEndlessMode = true;
+    steamEndlessMode = true; steamSyncStoryFlag();
     startGame();
     steamStageIdx = STEAM_STAGE_TARGETS ? STEAM_STAGE_TARGETS.length : 0;
     S.nextBossFloor = BOSS_INTERVAL;
@@ -2541,7 +2542,7 @@ function drawBossCarpetStair(s, ox, oy, isNext) {
     rect(sx + chw - 2, sy - 4, 4, 4, PAL.goldBright);
   }
 
-  if (s.index === S.targetFlagFloor) {
+  if (!S.steamStory && s.index === S.targetFlagFloor) {
     rect(sx + hw - 4, sy - 28, 2, 28, PAL.flash);
     rect(sx + hw - 2, sy - 28, 22, 12, PAL.redMid);
     ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;
