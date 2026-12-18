@@ -82,7 +82,7 @@ export function sanitizeSave(raw) {
   const storedMax = Math.floor(Number(raw.maxReachedChapter));
   const derivedMax = base.highestClearedStage > 0
     ? Math.min(9, Math.floor(base.highestClearedStage / 2) + 1) : 0;
-  base.maxReachedChapter = Math.max(0, Math.min(9,
+  base.maxReachedChapter = Math.min(9, Math.max(0,
     Number.isFinite(storedMax) ? storedMax : 0, derivedMax,
     base.infiniteUnlocked && base.highestClearedStage >= STAGE_SCHEMA ? 9 : 0));
   const cleared = new Set();

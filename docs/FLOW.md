@@ -12,11 +12,11 @@
 | `TITLE_MENU` | 부팅, 일시정지 메뉴/에필로그에서 타이틀 | 스토리 시작 → `STORY_INTRO`(첫 시작) 또는 이어하기 `STAGE_CLIMB`, 스테이지 선택/갤러리/설정(같은 오버레이), 무한 모드 → `STAGE_CLIMB`(해금 시) |
 | `STORY_INTRO` | 진행도 없는 첫 스토리 시작 | 2~3컷, SKIP/다음 → `1-1` `STAGE_CLIMB` |
 | `STAGE_CLIMB` | 스테이지 시작/재시작 | prelude 목표 층 도달 → `PRELUDE_CLEAR`. boss 목표 층 도달 → `BOSS_INTRO`. `1-1`은 조작 말풍선 튜토리얼 + 번개 대시 잠금. ESC 일시정지 메뉴 |
-| `PRELUDE_CLEAR` | prelude 목표 층 도달 (`steam:stage-cleared`) | 우측 윙 보스 1줄 도발(`taunt`) + 버튼/Enter/Space → `X-2` `STAGE_CLIMB` 즉시 시작 |
+| `PRELUDE_CLEAR` | prelude 목표 층 도달 (`steam:stage-cleared`, 하드스톱) | 실루엣 해제 + 중앙 대형 보스 팝업(`taunt`+quiz `tauntHint`) 유지(자동 스킵 없음), Space/Enter/Click/버튼 → `X-2` 0F `STAGE_CLIMB` 직행 (슬램 없음) |
 | `BOSS_INTRO` | `steam:boss-intro` (엔진 컷인) | 도발 말풍선(데이터 있을 때만) → `BOSS_FIGHT` |
 | `BOSS_FIGHT` | `steam:boss-fight` | 격파 → `VICTORY_TALK` (전 챕터 대사 데이터 있음: 1·2챕터 실대사, 3~9챕터 플레이스홀더) |
 | `VICTORY_TALK` | `steam:boss-cleared` claim 또는 [대화창 직행] | 정답 → `GOOD_END`, 오답 → `BAD_END` |
-| `BAD_END` | 오답 (분노 표정 + `knockbackMult` 튕김 사망) | 낙하 종료/즉시 재시작 시 도감 기록 → 같은 `X-2` 0F `STAGE_CLIMB`, [대화창 직행] 활성 유지 |
+| `BAD_END` | 오답 (분노 표정 + `knockbackMult` 튕김 사망) | 낙하 종료/즉시 재시작 시 도감 기록 → 같은 `X-2` 0F `STAGE_CLIMB` 재시도 (챕터 처음 `X-1` 아님, 대화창 직행 없음, 슬램 없음) |
 | `GOOD_END` | 정답 (합류 배너 + 클리어 저장) | 상점 없이 즉시 다음 챕터 `(X+1)-1` `STAGE_CLIMB`, `9-2`는 `EPILOGUE` |
 | `EPILOGUE` | `9-2` 정답 | 단체 엔딩 CG(플레이스홀더) + `infiniteUnlocked` 저장 → 무한 모드/타이틀 |
 
@@ -28,9 +28,10 @@
 
 - `1-1`(`lightningUnlocked: false`): Space/◀+▶/⚡ 버튼 입력 무효,
   게이지 충전 없음, HUD 번개 버튼 숨김.
-- `1-2` 최초 진입 시 1회 `⚡ 번개 대시 해금!` 배너
-  (`lightningUnlockBannerSeen` 세이브 플래그), 이후 전 스테이지·무한
-  모드에서 사용 가능.
+- `1-2` 진입 시마다 `⚡ 번개 대시 해금!` 토스트 + 게이지 0% 시작
+  (`lightningUnlockBannerSeen` 플래그는 세이브 호환용 유지), 이후 전
+  스테이지·무한 모드에서 사용 가능. 1-1 30F / 1-2 40F, 번개 접대
+  구간(dashLesson) 18~20F.
 
 ## 오답 복귀 & 스킵 안전장치
 
@@ -127,15 +128,26 @@ chapter 9 → EPILOGUE → CREDITS → MAIN_MENU`
   placeholder animatic; any key/click skips to TITLE (PRESS ANY KEY).
 - MAIN_MENU: NEW GAME / CONTINUE (progress only) / CHAPTER SELECT /
   OPTIONS (endless, gallery, settings).
-- CHAPTER_INTRO: `STAGE n START!` slam; entry saves
-  `maxReachedChapter` (localStorage `sb_steam_save_v1`, with
-  `clearedChapters[]`; old saves migrated in `src/steam/save.js`).
+- CHAPTER_INTRO: `STAGE n START!` slam on X-1 entry only (X-2 entry
+  — prelude-clear advance, BAD_END retry, continue — has no slam);
+  entry saves `maxReachedChapter` (localStorage `sb_steam_save_v1`,
+  with `clearedChapters[]`; old saves migrated in `src/steam/save.js`).
 - X-1/X-2 split kept behind `SPLIT_CHAPTER_STAGES` in
   `src/steam/flow.js` (PRELUDE_CLEAR/NEXT_CHAPTER substates).
 - BOSS_REACHED: center large boss reveal, then DIALOGUE opens with
   the reveal kept. Quiz correct → ALLY_JOIN; action correct →
   BOSS_FIGHT (`steam:start-boss-fight`); wrong/defeat → BAD_END.
-- BAD_END restarts the chapter from CHAPTER_INTRO 0F. The dialogue
-  direct-jump is abolished.
-- CHAPTER SELECT replays chapters `1..maxReachedChapter`; later
-  chapters show LOCKED.
+- BAD_END retries the same X-2 from 0F (not the chapter start). The
+  dialogue direct-jump is abolished.
+- X-1 clear: hard stop → silhouette released + central large boss
+  popup with taunt/tauntHint (PRELUDE_CLEAR, held until input, no
+  auto-skip) → Space/Enter/Click → X-2 0F directly.
+- Chapter 1 floors: 1-1 30F (lightning fully locked: no charge,
+  input, or button), 1-2 40F (dash-lesson hospitality zone 18–20F;
+  unlock toast on every 1-2 entry, gauge starts at 0%). Chapters
+  2–9 unchanged. `stages.json`/`stages.js` mirror deep-equal.
+- Progress UI is single-source: boss portrait frame background
+  gauge only (no vertical rail / top horizontal bars); the canvas
+  top strip shows `STAGE X-Y · nF` text only.
+- CHAPTER SELECT replays chapters `1..maxReachedChapter` starting
+  at X-1; later chapters show LOCKED.

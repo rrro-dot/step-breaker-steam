@@ -128,7 +128,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": false,
       "stageNum": 1,
       "subStage": 1,
-      "targetFloors": 50,
+      "targetFloors": 30,
       "taunt": {
         "en": "Your Highness?! No running on the stairs! And your milk?!",
         "ko": "도련님?! 계단에서 뛰시면 안 돼요! 우유는요, 우유!",
@@ -136,8 +136,8 @@ export const STAGES_DATA = {
       },
       "themeZone": "zone1_hall",
       "tutorial": {
-        "fixedUntil": 15,
-        "rhythmFrom": 36
+        "fixedUntil": 9,
+        "rhythmFrom": 22
       },
       "type": "prelude",
       "zoneName": {
@@ -181,8 +181,8 @@ export const STAGES_DATA = {
       "carpetOffset": 5,
       "chapter": 1,
       "dashLesson": {
-        "zoneEnd": 30,
-        "zoneStart": 20
+        "zoneEnd": 20,
+        "zoneStart": 18
       },
       "difficulty": {
         "carpetRate": 0.15,
@@ -203,7 +203,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 1,
       "subStage": 2,
-      "targetFloors": 70,
+      "targetFloors": 40,
       "tauntHint": {
         "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
         "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",
@@ -1279,7 +1279,7 @@ export const META_UNLOCKS = STAGES_DATA.metaUnlocks || [];
 export const STAGE_TARGETS = STAGES.map((s) => s.targetFloors);
 
 // Cumulative target floor per stage:
-// [50, 120, 175, 250, 310, 390, 455, 540, 610, 700, 772, 867, 942, 1042, 1120, 1225, 1305, 1415]
+// [30, 70, 125, 200, 260, 340, 405, 490, 560, 650, 722, 817, 892, 992, 1070, 1175, 1255, 1365]
 export const BOSS_FLOORS = STAGES.reduce((acc, s) => {
   acc.push((acc[acc.length - 1] || 0) + s.targetFloors);
   return acc;

@@ -99,3 +99,13 @@
   text-shadow:.5cqw .5cqw 0 #000,0 0 4cqw var(--royal-purple,#8C3BFF)}
 #flowBossReveal .reveal-name{font-size:3.4cqw;font-weight:1000;text-shadow:.3cqw .3cqw 0 #000}
 #flowBossReveal .reveal-role{font-size:1.5cqw;font-weight:900;color:var(--royal-gold,#F2C244)}
+#flowBossReveal .reveal-taunt{display:none;max-width:44cqw;margin:1cqw auto 0;
+  background:var(--royal-ivory,#F2E9E4);color:var(--royal-black,#181326);
+  border:3px solid var(--royal-crimson,#FF4D6D);border-radius:1.2cqw;
+  padding:1cqw 1.4cqw;font-size:1.5cqw;font-weight:900;box-shadow:6px 6px 0 rgba(0,0,0,.5)}
+#flowBossReveal .reveal-prompt{display:none;margin-top:.8cqw;font-size:1.2cqw;
+  font-weight:1000;letter-spacing:.2em;color:var(--royal-gold,#F2C244);
+  text-shadow:.2cqw .2cqw 0 #000;animation:bpmBounce var(--beat-duration,.47s) steps(2,end) infinite}
+#flowBossReveal.prelude-popup{top:4%;z-index:66}
+#flowBossReveal.prelude-popup .reveal-taunt{display:block}
+#flowBossReveal.prelude-popup .reveal-prompt{display:block}

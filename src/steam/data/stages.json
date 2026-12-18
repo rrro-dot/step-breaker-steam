@@ -121,7 +121,7 @@
       "lightningUnlocked": false,
       "stageNum": 1,
       "subStage": 1,
-      "targetFloors": 50,
+      "targetFloors": 30,
       "taunt": {
         "en": "Your Highness?! No running on the stairs! And your milk?!",
         "ko": "도련님?! 계단에서 뛰시면 안 돼요! 우유는요, 우유!",
@@ -129,8 +129,8 @@
       },
       "themeZone": "zone1_hall",
       "tutorial": {
-        "fixedUntil": 15,
-        "rhythmFrom": 36
+        "fixedUntil": 9,
+        "rhythmFrom": 22
       },
       "type": "prelude",
       "zoneName": {
@@ -174,8 +174,8 @@
       "carpetOffset": 5,
       "chapter": 1,
       "dashLesson": {
-        "zoneEnd": 30,
-        "zoneStart": 20
+        "zoneEnd": 20,
+        "zoneStart": 18
       },
       "difficulty": {
         "carpetRate": 0.15,
@@ -196,7 +196,7 @@
       "lightningUnlocked": true,
       "stageNum": 1,
       "subStage": 2,
-      "targetFloors": 70,
+      "targetFloors": 40,
       "tauntHint": {
         "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
         "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",

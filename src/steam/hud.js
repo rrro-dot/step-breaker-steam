@@ -230,7 +230,8 @@ export function initSteamHud({ locale = 'ko' } = {}) {
   function renderAbilities() {
     const a = lastAbility || {};
     const lightningLocked = !isUnlocked('lightning_dash') || a.lightningUnlocked === false;
-    const lRatio = a.lightningMax ? (a.lightningGauge || 0) / a.lightningMax : 0;
+    const lRatio = lightningLocked ? 0
+      : a.lightningMax ? (a.lightningGauge || 0) / a.lightningMax : 0;
     setSlot('lightning_dash', { locked: lightningLocked, ratio: lRatio,
       ready: lRatio >= 1, badge: lRatio >= 1 ? '[⚡SPACE!]' : `${Math.round(lRatio * 100)}%` });
     const feverActive = (a.feverTimer || 0) > 0;

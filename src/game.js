@@ -2824,8 +2824,14 @@ function render() {
       : (i % 2 === 0 ? PAL.bgLight : PAL.blueDark);
     rect(x, ht + hudH, Math.min(12, W - x), 2, col);
   }
-  // 100층 단위 진행 바 (단청 띠 바로 아래)
-  drawHundredFloorProgressBar(ctx, S, 12, ht + hudH + 4, W - 24, 8);
+  // Progress UI is single-source in the steam shell: the boss portrait
+  // frame background gauge (DOM). No vertical rail, no top horizontal
+  // progress/time bars — the canvas top strip shows STAGE + number only.
+  const steamShell = typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__;
+  if (!steamShell) {
+    // 100층 단위 진행 바 (단청 띠 바로 아래) — mobile/endless only
+    drawHundredFloorProgressBar(ctx, S, 12, ht + hudH + 4, W - 24, 8);
+  }
 
   const tBarY = ht + (isPC ? 6 : 10), tBarH = isPC ? 10 : 14;
   const fBarY = ht + (isPC ? 18 : 28), fBarH = isPC ? 4 : 6;
@@ -2845,7 +2851,7 @@ function render() {
   const timeCol = S.feverTimer > 0 ? PAL.flameMid
     : S.timeGauge < 25 ? (S.tickCount % 12 < 6 ? PAL.trapMid : PAL.redBright)
     : PAL.goldMid;
-  drawGauge(tBarY, tBarH, S.timeGauge / 100, timeCol);
+  if (!steamShell) drawGauge(tBarY, tBarH, S.timeGauge / 100, timeCol);
   if (S.feverTimer > 0) {
     ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
     ctx.textAlign = 'center'; ctx.fillStyle = PAL.void;
@@ -2855,7 +2861,7 @@ function render() {
   }
   const feverReady = S.feverTimer <= 0 && S.feverGauge >= 100;
   // Steam HUD: no top fever bar (chibi stage + halo carry fever state).
-  if (!(typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__)) drawGauge(fBarY, fBarH,
+  if (!steamShell) drawGauge(fBarY, fBarH,
     S.feverTimer > 0 ? S.feverTimer / steamFeverDuration() : S.feverGauge / 100,
     S.feverTimer > 0 ? PAL.goldHi : feverReady ? (S.tickCount % 12 < 6 ? PAL.goldMid : PAL.cyanMid) : PAL.cyanMid);
 
@@ -2866,13 +2872,20 @@ function render() {
     ctx.fillStyle = col;
     ctx.fillText(txt, x, textY);
   };
-  hudText(`🥊${S.kickKOs}`, barX, PAL.flameMid, 'left');
-  if (!steamStoryActive()) hudText(`${S.gold}G`, W - 12, PAL.goldMid, 'right'); // gold is endless-only
-  // 오른 계단수 중앙 크게 (박스 없음) + 콤보 배지
+  if (!steamShell) {
+    hudText(`🥊${S.kickKOs}`, barX, PAL.flameMid, 'left');
+    if (!steamStoryActive()) hudText(`${S.gold}G`, W - 12, PAL.goldMid, 'right'); // gold is endless-only
+  }
+  // Top strip: STAGE + number only in the steam shell (stage-local
+  // floor); mobile keeps cumulative floor + combo badge.
   ctx.font = isPC ? "17px 'SBEmoji12', 'DazelDS15', monospace" : "19px 'SBEmoji12', 'DazelDS15', monospace";
-  const floorTxt = `${S.floor}F`;
-  hudText(floorTxt, W / 2, PAL.white, 'center');
-  if (S.combo > 0) {
+  const floorTxt = steamShell
+    ? (steamStoryActive() && STEAM_STAGE_PARAMS
+      ? `STAGE ${Math.floor(steamStageIdx / 2) + 1}-${(steamStageIdx % 2) + 1} · ${Math.max(0, S.floor - S.progressSegmentStart)}F`
+      : `STAGE ∞ · ${S.floor}F`)
+    : `${S.floor}F`;
+  hudText(floorTxt, W / 2, steamShell ? PAL.goldHi : PAL.white, 'center');
+  if (!steamShell && S.combo > 0) {
     const comboCol = S.combo >= 50 ? PAL.goldHi : S.combo >= 30 ? PAL.goldMid : S.combo >= 10 ? PAL.cyanMid : PAL.stairTop;
     ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
     const badgeTxt = `${S.combo} COMBO`;
@@ -3071,6 +3084,7 @@ if (btnLightning) {
       selectCardUIIndex(S.cardUI.selectedIdx);
       return;
     }
+    if (!steamLightningUnlocked()) return; // locked stage (1-1): no button leak
     if (S.state !== 'PLAYING' || S.lightningGauge < LIGHTNING_CFG.chargeMax) return;
     btnLightning.classList.add('pressed');
     ensureAudio();
@@ -3156,7 +3170,7 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (S.state === 'PLAYING' && !S.steamHardStop && (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && S.lightningGauge >= LIGHTNING_CFG.chargeMax) {
+  if (S.state === 'PLAYING' && !S.steamHardStop && steamLightningUnlocked() && (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && S.lightningGauge >= LIGHTNING_CFG.chargeMax) {
     ensureAudio();
     triggerManualLightningDash();
     return;

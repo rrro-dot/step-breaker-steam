@@ -1,12 +1,16 @@
 // Steam scene flow: 13-state pipeline (18 stages: chapter prelude X-1 +
 // boss stage X-2, SPLIT_CHAPTER_STAGES flag below).
 // INTRO_MOVIE -> TITLE -> MAIN_MENU -> PROLOGUE -> CHAPTER_INTRO
-// (STAGE n START!, maxReachedChapter saved) -> STAGE_CLIMB ->
-// BOSS_REACHED (center boss reveal) -> DIALOGUE (2-choice) ->
-// quiz correct ALLY_JOIN / action correct BOSS_FIGHT -> ALLY_JOIN ->
-// next CHAPTER_INTRO ... chapter 9 -> EPILOGUE -> CREDITS -> MAIN_MENU.
-// Wrong answer / fight defeat -> BAD_END -> chapter restart from 0F
-// (no dialogue direct-jump). X-1 clear: PRELUDE_CLEAR taunt -> X-2.
+// (STAGE n START! slam on X-1 entry only, maxReachedChapter saved)
+// -> STAGE_CLIMB -> BOSS_REACHED (center boss reveal) -> DIALOGUE
+// (2-choice) -> quiz correct ALLY_JOIN / action correct BOSS_FIGHT
+// -> ALLY_JOIN -> next CHAPTER_INTRO ... chapter 9 -> EPILOGUE ->
+// CREDITS -> MAIN_MENU.
+// Wrong answer / fight defeat -> BAD_END -> retry the same X-2 from
+// 0F (not the chapter start, no dialogue direct-jump, no slam).
+// X-1 clear: hard stop, silhouette released, taunt/tauntHint cut-in
+// (PRELUDE_CLEAR) -> Space/Enter/Click -> X-2 0F directly (no slam).
+// Chapter Select always starts at X-1.
 // Helltaker-style direct loop: no reward-shop detour in story mode.
 // Chapters whose dialogue is unwritten use placeholder dialogue data.
 //
@@ -112,7 +116,8 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   const reveal = document.createElement('div');
   reveal.id = 'flowBossReveal';
   reveal.innerHTML = '<div class="reveal-figure">👑</div>'
-    + '<div class="reveal-name"></div><div class="reveal-role"></div>';
+    + '<div class="reveal-name"></div><div class="reveal-role"></div>'
+    + '<div class="reveal-taunt"></div><div class="reveal-prompt"></div>';
   stage.append(ov, directBtn, tutorial, taunt, banner, nextBtn,
     scene, letterTop, letterBot, reveal);
   const panel = $('flowPanel');
@@ -124,7 +129,8 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   let introIdx = 0;
   let prologueAdvance = null;
   let pendingBadEnd = null; // {stageIndex} until the fall finishes
-  let badEndStage = null; // remembered for chapter restart after recording
+  let badEndStage = null; // X-2 index remembered for BAD_END retry after recording
+  let preludeClearAt = 0; // cut-in input guard timestamp
   let pendingNextStage = null; // prelude cleared: stage index to start next
   let engineDying = false;
   let engineGameOver = false;
@@ -181,7 +187,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     const s = stageData(i);
     return `bad_${s.chapter}_${String(s.boss.id).split('_')[0]}`;
   };
-  const canDirect = () => false; // BAD_END restarts the chapter (13-state)
+  const canDirect = () => false; // BAD_END retries X-2 0F; no dialogue direct-jump
 
   function setState(next) {
     if (state === next && stage.dataset.flowState === next) { updateDirectBtn(); return; }
@@ -397,7 +403,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     ov.onclick = null;
     nextBtn.classList.remove('open');
     taunt.classList.remove('open');
-    reveal.classList.remove('open');
+    reveal.classList.remove('open', 'prelude-popup');
     const sd = stageData(stageIndex);
     const isChapterStart = !SPLIT_CHAPTER_STAGES || sd.type === 'prelude';
     if (isChapterStart) {
@@ -408,11 +414,12 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     setState(isChapterStart ? 'CHAPTER_INTRO' : 'STAGE_CLIMB');
     const isRetry = lastStartedStage === stageIndex;
     lastStartedStage = stageIndex;
-    const introMs = isChapterStart ? (isRetry ? 600 : 1300) : 900;
-    showScene('stage', `CHAPTER ${sd.chapter}`,
-      isChapterStart ? `STAGE ${sd.chapter} START!` : `STAGE ${sd.id}`,
-      `GOAL : ${sd.targetFloors}F`, introMs);
+    // STAGE n START! slam is X-1 (chapter start) only; X-2 entry
+    // (prelude-clear advance, BAD_END retry, continue) has no banner.
+    const introMs = isChapterStart ? (isRetry ? 600 : 1300) : 0;
     if (isChapterStart) {
+      showScene('stage', `CHAPTER ${sd.chapter}`,
+        `STAGE ${sd.chapter} START!`, `GOAL : ${sd.targetFloors}F`, introMs);
       stage.classList.remove('scene-shake'); void stage.offsetWidth;
       stage.classList.add('scene-shake');
       setTimeout(() => stage.classList.remove('scene-shake'), 220);
@@ -434,10 +441,13 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     window.dispatchEvent(new CustomEvent('steam:start-stage',
       { detail: { stageIndex } }));
     updateDirectBtn();
-    // First-ever entry into 1-2: lightning dash unlock banner (once,
-    // save-flagged so retries/replays do not repeat it).
-    if (stageData(stageIndex).id === '1-2' && !save().lightningUnlockBannerSeen) {
-      store.update((sv) => { sv.lightningUnlockBannerSeen = true; });
+    // Entry into 1-2: lightning dash unlock toast every time (the
+    // gauge itself starts at 0% — engine run reset), flag kept for
+    // save compatibility / unlock derivation.
+    if (stageData(stageIndex).id === '1-2') {
+      if (!save().lightningUnlockBannerSeen) {
+        store.update((sv) => { sv.lightningUnlockBannerSeen = true; });
+      }
       showBanner(S.lightningUnlock);
     }
   }
@@ -462,13 +472,12 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   }
   function restartStage() {
     recordBadEnd(); // skipping the fall still collects the bad ending
-    // BAD_END: restart from the chapter beginning (0F, full reset).
+    // BAD_END: retry the same boss stage X-2 from 0F (full reset) —
+    // not the chapter start (X-1), not a dialogue direct-jump.
     // Climb death: retry the current stage.
     const wasBadEnd = badEndStage !== null || state === 'BAD_END';
-    const target = wasBadEnd
-      ? (stageData(badEndStage ?? stageIndex).chapter - 1) * 2 : stageIndex;
+    const target = wasBadEnd ? (badEndStage ?? stageIndex) : stageIndex;
     badEndStage = null;
-    lastStartedStage = -1; // full chapter intro, not the retry-short banner
     startStage(target);
   }
   function openDirectDialogue() {
@@ -496,21 +505,30 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       showBanner(S.joinBanner(pick(stageData(i).boss.name)));
     }
   }
-  // Prelude clear: boss standing taunts one line from the right wing,
-  // one button (or Enter/Space) starts the boss stage immediately.
+  // Prelude clear: engine hard-stops at the target floor and the HUD
+  // releases the boss silhouette at 100%; the boss taunts one line
+  // (X-1 taunt + X-2 tauntHint for quiz chapters) in the right wing.
+  // Space/Enter/Click (or the button) then starts X-2 at 0F directly,
+  // with no STAGE slam.
   function showPreludeClear(i) {
+    preludeClearAt = Date.now();
     recordClear(i);
-    showScene('clear', '', 'CLEAR!', '', 1000);
     pendingNextStage = i + 1;
     setState('PRELUDE_CLEAR');
     pauseGame(true);
     const line = stageData(i).taunt;
     const nextSd = stageData(i + 1);
     const hint = nextSd && nextSd.bossType === 'quiz' ? pick(nextSd.tauntHint) : '';
-    if (line || hint) {
-      taunt.textContent = [line ? pick(line) : '', hint].filter(Boolean).join(' ');
-      taunt.classList.add('open');
-    }
+    // Central large boss popup + taunt/tauntHint: held until the player
+    // presses Space/Enter or clicks — never auto-skips to X-2.
+    taunt.classList.remove('open');
+    reveal.querySelector('.reveal-name').textContent = pick(nextSd.boss.name);
+    reveal.querySelector('.reveal-role').textContent =
+      `${S.chapter(nextSd.chapter)} · ${pick(nextSd.boss.role)}`;
+    reveal.querySelector('.reveal-taunt').textContent =
+      [line ? pick(line) : '', hint].filter(Boolean).join(' ');
+    reveal.querySelector('.reveal-prompt').textContent = 'Space / Click ▶';
+    reveal.classList.add('prelude-popup', 'open');
     nextBtn.textContent = S.preludeNext(stageData(i + 1).id);
     nextBtn.classList.add('open');
     updateDirectBtn();
@@ -533,6 +551,9 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   }
   function advancePending() {
     if (pendingNextStage === null) return;
+    // Ignore the input that was already in flight when X-1 cleared so
+    // the taunt cut-in is actually seen before X-2 starts.
+    if (state === 'PRELUDE_CLEAR' && Date.now() - preludeClearAt < 350) return;
     const next = pendingNextStage;
     setState('NEXT_CHAPTER');
     if (next >= STAGES.length) { pendingNextStage = null; nextBtn.classList.remove('open'); showEpilogue(); }
@@ -542,6 +563,21 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     e.stopPropagation(); nextBtn.blur();
     advancePending();
   });
+  // PRELUDE_CLEAR cut-in: a click anywhere advances to X-2 0F
+  // (Space/Enter handled in the keydown path below).
+  stage.addEventListener('click', () => {
+    if (state === 'PRELUDE_CLEAR') advancePending();
+  });
+  // Direction buttons during DYING/GAMEOVER/BAD_END must retry through
+  // the shell (BAD_END -> X-2 0F), not leak into the engine's own
+  // game-over restart (which resets to cumulative floor 0).
+  stage.addEventListener('pointerdown', (e) => {
+    if (mode !== 'story') return;
+    if (!(state === 'BAD_END' || engineDying || engineGameOver)) return;
+    if (!e.target.closest || !e.target.closest('#btnLeft, #btnRight')) return;
+    e.preventDefault(); e.stopPropagation();
+    restartStage();
+  }, true);
   directBtn.addEventListener('click', (e) => { e.stopPropagation(); directBtn.blur(); openDirectDialogue(); });
 
   // ---- engine / dialogue events ------------------------------------------
@@ -603,6 +639,9 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     reveal.querySelector('.reveal-name').textContent = pick(sd.boss.name);
     reveal.querySelector('.reveal-role').textContent =
       `${S.chapter(sd.chapter)} · ${pick(sd.boss.role)}`;
+    reveal.querySelector('.reveal-taunt').textContent = '';
+    reveal.querySelector('.reveal-prompt').textContent = '';
+    reveal.classList.remove('prelude-popup');
     reveal.classList.add('open');
     const reachedStage = stageIndex;
     setTimeout(() => {
@@ -735,7 +774,8 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       return;
     }
     if (state === 'BAD_END'
-        && (e.key === ' ' || e.key === 'Enter' || e.key === 'r' || e.key === 'R')) {
+        && [' ', 'Enter', 'r', 'R', 'ArrowLeft', 'ArrowRight',
+          'a', 'd', 'A', 'D', 'j', 'l', 'J', 'L'].includes(e.key)) {
       e.preventDefault(); e.stopPropagation();
       restartStage(); return;
     }
@@ -761,9 +801,12 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       }
       return;
     }
-    // Instant retry: Space within the fall / game-over restarts this stage.
+    // Instant retry: Space/direction within the fall / game-over
+    // restarts this stage through the shell (never the engine's own
+    // cumulative-0 restart).
     if (mode === 'story' && (engineDying || engineGameOver)
-      && (e.key === ' ' || e.key === 'Enter' || e.key === 'r' || e.key === 'R')) {
+      && [' ', 'Enter', 'r', 'R', 'ArrowLeft', 'ArrowRight',
+        'a', 'd', 'A', 'D', 'j', 'l', 'J', 'L'].includes(e.key)) {
       e.preventDefault(); e.stopPropagation();
       restartStage();
     }
