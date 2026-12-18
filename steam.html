@@ -391,13 +391,102 @@
   --font-ui:"Pretendard","SUIT","Noto Sans SC",system-ui,sans-serif;
   --font-display:"Black Han Sans","Pretendard",system-ui,sans-serif;
   --font-pixel:"Galmuri11","SBEmoji12","DazelDS15",monospace;
+  --wing-w:19%; /* theater wing width, adjustable 17-21% */
 }
 html,body{width:100dvw;height:100dvh;background:#0a090f;}
 body{display:flex;align-items:center;justify-content:center;font-family:var(--font-ui);color:var(--royal-ivory);}
 .stage{position:relative;width:min(100dvw,calc(100dvh*16/9));aspect-ratio:16/9;max-height:100dvh;
   container-type:inline-size;overflow:hidden;background:var(--royal-black);
   border:3px solid var(--royal-gold);
-  display:block;} /* 플레이필드가 화면 전체, 윙은 오버레이 */
+  } /* 세로 100% 3단 극장 + 클리피식 치비 오버레이 */
+#theater{position:relative;height:100%;overflow:hidden;}
+/* Clippy-style chibi skill overlay: chibis perch on UI frame edges and
+   never enter the central stair lane except for a 0.3s fired action. */
+#chibi-overlay{position:absolute;inset:0;pointer-events:none;z-index:20;}
+.chibi-perch{position:absolute;width:4.6cqw;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;}
+.chibi-perch[data-ability="lightning_dash"]{right:calc(var(--wing-w) - 4.6cqw);bottom:calc(var(--canvas-bottom,0px) + .8cqw);--fire-x:-6cqw;}
+.chibi-perch[data-ability="fever"]{left:calc(var(--wing-w)/2);top:69%;--fire-x:0cqw;}
+.chibi-perch[data-ability="shield"]{left:var(--wing-w);bottom:calc(var(--canvas-bottom,0px) + .5cqw);--fire-x:4.5cqw;}
+.chibi-perch[data-ability="sister_wave"]{left:calc(var(--wing-w) + .9cqw);bottom:calc(var(--canvas-bottom,0px) + var(--perch-y,10%));--fire-x:6cqw;}
+.chibi-perch[data-ability="synergy_5"]{left:2.2cqw;bottom:calc(var(--canvas-bottom,0px) + 7.5cqw);--fire-x:0cqw;}
+.chibi-perch[data-ability="synergy_6"]{left:calc(var(--wing-w) - 2.2cqw);bottom:calc(var(--canvas-bottom,0px) + 7.5cqw);--fire-x:0cqw;}
+.chibi-perch[data-ability="synergy_7"]{right:calc(var(--wing-w) - 3.8cqw);bottom:calc(var(--canvas-bottom,0px) + 7.5cqw);--fire-x:0cqw;}
+.chibi-perch[data-ability="synergy_8"]{right:-.4cqw;bottom:calc(var(--canvas-bottom,0px) + 7.5cqw);--fire-x:0cqw;}
+.chibi-figure{font-size:2.6cqw;line-height:1.05;transform-origin:bottom center;z-index:2;
+  animation:beatBounce var(--beat-duration) steps(2,end) infinite;
+  filter:drop-shadow(3px 3px 0 #000);}
+.chibi-perch.synergy{width:3.8cqw;}
+.chibi-perch.synergy .chibi-figure{font-size:2.3cqw;}
+.chibi-badge{position:absolute;bottom:calc(100% - .2cqw);left:50%;transform:translateX(-50%);z-index:3;display:none;
+  background:var(--royal-ivory);color:var(--royal-black);border:2px solid var(--royal-ruby);
+  border-radius:.7cqw;font-family:var(--font-pixel);font-size:.85cqw;font-weight:900;
+  padding:.14cqw .55cqw;white-space:nowrap;box-shadow:3px 3px 0 #000;}
+.chibi-badge::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);
+  border:.42cqw solid transparent;border-top-color:var(--royal-ruby);border-bottom:0;}
+.chibi-meter{width:74%;height:.42cqw;background:#0a090f;border:1px solid rgba(242,233,228,.45);margin-top:.18cqw;z-index:2;}
+.chibi-meter-fill{height:100%;width:0%;background:var(--royal-purple);}
+.chibi-dots{display:flex;gap:.24cqw;margin-top:.22cqw;z-index:2;}
+.chibi-dots i{width:.5cqw;height:.5cqw;border-radius:50%;background:#372b56;display:block;
+  box-shadow:0 0 0 1px rgba(242,233,228,.35);}
+.chibi-dots i.on{background:var(--royal-gold);}
+.chibi-perch.locked .chibi-figure{filter:brightness(0);animation:none;opacity:.8;}
+.chibi-perch.locked .chibi-badge{display:block;background:#0a090f;color:#9a92b8;border-color:#372b56;}
+.chibi-perch.locked .chibi-badge::after{border-top-color:#372b56;}
+.chibi-perch.synergy.locked{display:none;} /* synergy chibis appear only when recruited */
+.chibi-perch.ready .chibi-badge,.chibi-perch.active .chibi-badge,
+.chibi-perch.show-badge .chibi-badge{display:block;}
+.chibi-perch.ready .chibi-figure{filter:drop-shadow(0 0 .55cqw var(--royal-ruby)) drop-shadow(3px 3px 0 #000);
+  animation:chibiReadyJump var(--beat-duration) steps(2,end) infinite;}
+.chibi-perch.ready .chibi-meter-fill{background:var(--royal-ruby);}
+.chibi-perch.active .chibi-figure{filter:drop-shadow(0 0 .8cqw var(--royal-gold)) drop-shadow(0 0 .4cqw var(--royal-ruby)) drop-shadow(3px 3px 0 #000);}
+.chibi-perch.active .chibi-badge{background:var(--royal-gold);}
+.chibi-perch.cooldown .chibi-figure{animation:none;transform:translateY(.55cqw) scaleY(.86);}
+.chibi-perch.cooldown::after{content:'💦';position:absolute;top:-.4cqw;right:8%;font-size:1.15cqw;z-index:3;}
+.chibi-perch.fired{animation:chibiFire .45s steps(3,end) 1;}
+@keyframes chibiReadyJump{0%,100%{transform:translateY(0)}50%{transform:translateY(-.55cqw)}}
+@keyframes chibiFire{0%{transform:translateX(-50%) translate(0,0)}
+  35%,65%{transform:translateX(-50%) translate(var(--fire-x,0),-2.6cqw) scale(1.12)}
+  100%{transform:translateX(-50%) translate(0,0)}}
+#stageProgressRail{position:absolute;left:calc(var(--wing-w) + .45cqw);top:9%;bottom:7%;width:.5cqw;z-index:7;
+  background:#0a090f;border:1px solid rgba(242,233,228,.45);pointer-events:none;}
+#stageProgressFill{position:absolute;left:0;right:0;bottom:0;height:0%;background:var(--royal-purple);}
+#stageProgressRail .rail-label{position:absolute;left:50%;transform:translateX(-50%);font-family:var(--font-pixel);
+  font-size:.72cqw;color:var(--royal-ivory);background:rgba(24,19,38,.85);padding:.05cqw .3cqw;white-space:nowrap;}
+#railTargetLabel{top:-1.5cqw;} #railStartLabel{bottom:-1.5cqw;}
+.prince-wrap[data-mood="fever"] .silhouette{filter:none;}
+.prince-wrap[data-mood="danger"] .char-tag{background:var(--royal-purple);}
+.prince-mood{position:absolute;top:6%;right:12%;font-size:1.7cqw;z-index:4;display:none;}
+.prince-wrap[data-mood="fever"] .prince-mood,.prince-wrap[data-mood="danger"] .prince-mood,
+.prince-wrap[data-mood="hit"] .prince-mood{display:block;}
+/* --- wing standing state machine graybox (hud.js) --- */
+.standing-box{position:absolute;left:50%;transform:translateX(-50%);z-index:8;pointer-events:none;
+  font-family:var(--font-pixel);font-size:.78cqw;letter-spacing:.03em;white-space:nowrap;
+  padding:.3cqw .55cqw;border:3px solid var(--royal-gold);background:var(--royal-panel);
+  color:var(--royal-ivory);box-shadow:3px 3px 0 #000;}
+#prince-portrait-box{bottom:4.6cqw;}
+#boss-portrait-box{bottom:13.5cqw;}
+[data-standing="phase_1"] .standing-box{border-color:var(--royal-gold);background:#2B1F3D;}
+[data-standing="phase_2"] .standing-box{border-color:var(--royal-purple);background:#372B56;}
+[data-standing="phase_3"] .standing-box{border-color:var(--royal-ruby);background:#4A1030;}
+[data-standing="phase_3_damaged"] .standing-box{border-color:var(--royal-ruby);background:#660B21;color:#FF859D;}
+[data-standing="react_mock"] .standing-box{border-color:var(--royal-gold);background:#8C3BFF;}
+[data-standing="react_dash"] .standing-box{border-color:#FF4D6D;background:#372B56;}
+[data-standing="react_fever"] .standing-box{border-color:#F2C244;background:#660B21;}
+[data-standing="react_hit"] .standing-box{border-color:#FF4D6D;background:#181326;color:#FF859D;}
+[data-standing="react_combo"] .standing-box{border-color:#8C3BFF;background:#2B1F3D;}
+.standing-box.is-pop{animation:standingPop .15s steps(2,end) 1;}
+.standing-box.is-shake{animation:standingShake .18s steps(3,end) 1;}
+@keyframes standingPop{0%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-6px)}100%{transform:translateX(-50%) translateY(0)}}
+@keyframes standingShake{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 3px))}75%{transform:translateX(calc(-50% + 3px))}}
+#debugStageDrawer{position:absolute;left:50%;top:6%;transform:translateX(-50%);z-index:90;display:none;
+  background:rgba(24,19,38,.97);border:3px solid var(--royal-purple);padding:1cqw;max-width:76cqw;}
+#debugStageDrawer.open{display:block;}
+#debugStageDrawer h3{margin:0 0 .6cqw;font-size:1.1cqw;color:var(--royal-gold);}
+#debugStageDrawer .drawer-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:.4cqw;}
+#debugStageDrawer button{background:var(--royal-panel);color:var(--royal-ivory);border:2px solid rgba(242,233,228,.35);
+  padding:.45cqw .2cqw;font-weight:900;cursor:pointer;font-family:inherit;}
+#debugStageDrawer button:hover{border-color:var(--royal-ruby);}
 .stage>*{min-width:0;min-height:0;} /* fr tracks must shrink below content min-size, else right wing overflows */
 /* BGM beat bounce (Helltaker-style), synced via --beat-duration */
 .bpm-bounce{transform-origin:bottom center;animation:beatBounce var(--beat-duration) steps(2,end) infinite;}
@@ -405,7 +494,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .art-missing{display:none !important;}
 
 /* --- left wing: stage HUD + small prince portrait (bottom) --- */
-.wing-left{position:absolute;left:0;top:0;bottom:0;width:21%;z-index:5;pointer-events:none;overflow:hidden;display:flex;flex-direction:column;padding:2.6cqw 1cqw 0; /* top padding clears the canvas gauge */
+.wing-left{position:absolute;left:0;top:0;bottom:0;width:var(--wing-w);z-index:5;pointer-events:none;overflow:hidden;display:flex;flex-direction:column;padding:2.6cqw 1cqw 0; /* top padding clears the canvas gauge */
   background:linear-gradient(90deg,rgba(24,19,38,.88) 0%,rgba(24,19,38,.72) 78%,rgba(24,19,38,0) 100%),
              radial-gradient(120% 90% at 30% 15%,rgba(140,59,255,.30) 0%,transparent 55%),
              radial-gradient(90% 70% at 50% 100%,rgba(242,194,68,.16) 0%,transparent 60%);}
@@ -438,16 +527,13 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .char-placeholder .ph-label{font-size:.85cqw;margin-top:.5cqw;padding:0 .6cqw;}
 .char-tag{margin:.5cqw 0 .9cqw;padding:.28cqw .8cqw;background:var(--royal-crimson);border:2px solid var(--royal-ivory);
   font-weight:800;font-size:.92cqw;box-shadow:3px 3px 0 #000;white-space:nowrap;}
-.clues{position:absolute;left:1cqw;top:29.5cqw;z-index:3;display:flex;gap:.5cqw;flex-wrap:wrap;max-width:85%;}
-.clue{background:rgba(24,19,38,.8);border:1px solid rgba(242,194,68,.6);color:var(--royal-gold);font-size:.9cqw;padding:.35cqw .7cqw;border-radius:999px;}
-.clue.got{background:var(--royal-gold);color:var(--royal-black);font-weight:800;border-color:var(--royal-gold);}
 
 /* --- central playfield: existing game DOM ids live here (unchanged) --- */
 .workspace{position:absolute;inset:0;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;background:#0B0B14;overflow:hidden;box-shadow:0 0 0 2px rgba(242,194,68,.35),0 0 4cqw rgba(0,0,0,.6);z-index:4;}
 .cabinet{flex:none;} .wing-utils{pointer-events:auto;}
 .viewport-wrap{width:100%;height:100%;}
 #controlsRow{display:none !important;} /* touch controls replaced by keyboard + right-wing hints */
-.btn-pause{width:2.2cqw;height:3.4cqw;font-size:1cqw;top:2.6cqw;left:21.6%;z-index:30;} /* clear of left wing + gauge */
+.btn-pause{width:2.2cqw;height:3.4cqw;font-size:1cqw;top:2.6cqw;left:calc(var(--wing-w) + 1.1cqw);z-index:30;} /* clear of left wing + gauge */
 .overlay{padding:2cqw;}
 .overlay>*{width:min(36cqw,92%);} /* game-over/shop content readable on landscape */
 .tag-line{font-size:.95cqw}.title-big{font-size:2.3cqw}
@@ -459,7 +545,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .shop-overlay{padding:1.4cqw}
 
 /* --- right wing: tall boss standing (full height) + overlays --- */
-.wing-right{position:absolute;right:0;top:0;bottom:0;width:21%;z-index:5;pointer-events:none;overflow:hidden;
+.wing-right{position:absolute;right:0;top:0;bottom:0;width:var(--wing-w);z-index:5;pointer-events:none;overflow:hidden;
   background:linear-gradient(270deg,rgba(24,19,38,.92) 0%,rgba(24,19,38,.78) 78%,rgba(24,19,38,0) 100%),
              radial-gradient(110% 85% at 75% 30%,rgba(255,77,109,.3) 0%,transparent 55%),
              radial-gradient(80% 60% at 50% 100%,rgba(242,194,68,.14) 0%,transparent 60%);}
@@ -475,14 +561,14 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .boss-wrap[data-expr="love"] .silhouette{filter:grayscale(1) brightness(.65) sepia(1) hue-rotate(300deg) saturate(2);}
 .wing-panel{position:absolute;left:1cqw;right:1cqw;z-index:3;background:rgba(24,19,38,.82);border:2px solid rgba(242,194,68,.5);
   padding:.6cqw .8cqw;}
-.companions-panel{bottom:21.5%;}
+.companions-panel{bottom:21.5%;} /* legacy vault only */
 .companions-panel h3{font-size:.95cqw;color:#b9aed6;letter-spacing:.12em;margin-bottom:.5cqw;}
 .companions{display:flex;gap:.35cqw;flex-wrap:wrap;}
 .comp{width:2.35cqw;height:2.35cqw;border-radius:.6cqw;display:flex;align-items:center;justify-content:center;
   font-size:1.1cqw;font-weight:900;background:rgba(242,233,228,.07);color:#5f518c;border:1px dashed rgba(242,233,228,.2);}
-.controls-hint{bottom:7.5%;font-size:.88cqw;color:#b9aed6;line-height:1.75;white-space:nowrap;overflow:hidden;}
+.controls-hint{bottom:9.5%;font-size:.88cqw;color:#b9aed6;line-height:1.75;white-space:nowrap;overflow:hidden;}
 .controls-hint b{color:var(--royal-ivory);background:#372b56;border-radius:.35cqw;padding:.05cqw .5cqw;}
-.wing-utils{position:absolute;left:1cqw;right:1cqw;bottom:1.2cqw;z-index:3;display:flex;gap:.45cqw;}
+.wing-utils{position:absolute;left:1cqw;right:1cqw;bottom:1cqw;z-index:3;display:flex;gap:.45cqw;}
 .wing-utils .util-btn{flex:1;min-width:0;font-size:.8cqw;padding:.5cqw .2cqw;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   background:var(--royal-panel);color:var(--royal-ivory);border:2px solid rgba(242,194,68,.55);}
 .wing-utils .util-btn:hover{border-color:var(--royal-gold);color:#fff;}
@@ -495,6 +581,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 <body>
 <div id="safeAreaProbe" class="safe-area-probe" aria-hidden="true"></div>
 <div class="stage" id="stage">
+ <div id="theater">
   <!-- 좌측 윙 (DOM): 스테이지 HUD + 막내 왕자 초상화 -->
   <section class="wing-left" aria-label="스테이지 HUD와 왕자 윙">
     <div class="hud-card stage-badge">
@@ -507,8 +594,13 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
         <span class="stat-value"><strong id="hudFloor">0</strong> / <span id="hudTarget">35</span>F</span>
       </div>
     </div>
-    <div class="tower" id="towerList" aria-label="왕실 탑 진행도"></div>
-    <div class="prince-wrap">
+    <div class="hud-card" id="hudGoldCard" style="display:none">
+      <div class="stat-row"><span id="hudGoldLabel">골드</span>
+      <span class="stat-value" id="hudGold">0 G</span></div>
+    </div>
+    <div class="prince-wrap" id="princeWrap" data-mood="normal" data-standing="phase_1">
+      <div class="standing-box" id="prince-portrait-box">PRINCE: phase_1</div>
+      <div class="prince-mood" id="princeMood">✨</div>
       <img id="princePortrait" class="bpm-bounce" src="./assets/steam_waifu/prince_smug.png" alt="이종족 막내 왕자">
       <div id="princePlaceholder" class="char-placeholder prince-placeholder bpm-bounce art-missing" aria-label="왕자 초상화 자리 (플레이스홀더)">
         <div class="silhouette">🤴</div>
@@ -516,11 +608,13 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
       </div>
       <div class="char-tag">막내 왕자 (20세 · 자칭)</div>
     </div>
-    <div class="clues">
-      <span class="clue got">단서 · 따뜻한 우유</span>
-    </div>
   </section>
 
+  <div id="stageProgressRail" aria-hidden="true">
+    <div id="stageProgressFill"></div>
+    <span class="rail-label" id="railTargetLabel">20F</span>
+    <span class="rail-label" id="railStartLabel">0F</span>
+  </div>
   <!-- 중앙 플레이필드: 실제 게임 (기존 DOM id 유지) -->
   <main id="workspace" class="workspace">
     <section id="cabinet" class="cabinet">
@@ -630,16 +724,13 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
       <span class="boss-role" id="bossRole">수습 메이드 · 토끼 수인</span>
       <h2 class="boss-name" id="bossName">라비</h2>
     </div>
-    <div class="boss-wrap" id="bossStandingWrap" data-expr="normal">
+    <div class="boss-wrap" id="bossStandingWrap" data-expr="normal" data-standing="phase_1">
+      <div class="standing-box" id="boss-portrait-box">BOSS: phase_1</div>
       <img id="bossStanding" class="bpm-bounce" src="./assets/steam_waifu/1f_rabi_idle.png" alt="스테이지 보스 스탠딩">
       <div id="bossPlaceholder" class="char-placeholder boss-placeholder bpm-bounce art-missing" aria-label="보스 스탠딩 자리 (플레이스홀더)">
         <div class="silhouette">🐰</div>
         <div class="ph-label">보스 스탠딩 일러스트 (아트 미납품)</div>
       </div>
-    </div>
-    <div class="wing-panel companions-panel">
-      <h3 id="companionsLabel">합류한 동료</h3>
-      <div class="companions"><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div></div>
     </div>
     <div class="wing-panel controls-hint">
       <b>←</b> <b>→</b> / <b>A</b> <b>D</b> 등반·공격<br>
@@ -648,10 +739,27 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
     </div>
     <div class="wing-utils"><button id="btnMute" type="button" class="util-btn">🔊 사운드: ON</button><button id="btnLight" type="button" class="util-btn active" aria-pressed="true">💡 광원: ON</button><button id="btnGrayscale" type="button" class="util-btn">👁️ 흑백: OFF</button></div>
   </aside>
+ </div><!-- /#theater -->
+ <div id="chibi-overlay" aria-label="치비 스킬 오버레이">
+  <div class="chibi-perch synergy locked" data-ability="synergy_5"><div class="chibi-badge">🔒</div><div class="chibi-figure">🦊</div><div class="chibi-meter"><div class="chibi-meter-fill"></div></div><div class="chibi-dots"></div></div>
+  <div class="chibi-perch synergy locked" data-ability="synergy_6"><div class="chibi-badge">🔒</div><div class="chibi-figure">🐉</div><div class="chibi-meter"><div class="chibi-meter-fill"></div></div><div class="chibi-dots"></div></div>
+  <div class="chibi-perch core locked" data-ability="lightning_dash"><div class="chibi-badge">🔒</div><div class="chibi-figure">🐰</div><div class="chibi-meter"><div class="chibi-meter-fill"></div></div><div class="chibi-dots"></div></div>
+  <div class="chibi-perch core locked" data-ability="fever"><div class="chibi-badge">🔒</div><div class="chibi-figure">✨</div><div class="chibi-meter"><div class="chibi-meter-fill"></div></div><div class="chibi-dots"></div></div>
+  <div class="chibi-perch core locked" data-ability="shield"><div class="chibi-badge">🔒</div><div class="chibi-figure">🛡️</div><div class="chibi-meter"><div class="chibi-meter-fill"></div></div><div class="chibi-dots"></div></div>
+  <div class="chibi-perch core locked" data-ability="sister_wave"><div class="chibi-badge">🔒</div><div class="chibi-figure">💥</div><div class="chibi-meter"><div class="chibi-meter-fill"></div></div><div class="chibi-dots"></div></div>
+  <div class="chibi-perch synergy locked" data-ability="synergy_7"><div class="chibi-badge">🔒</div><div class="chibi-figure">🦇</div><div class="chibi-meter"><div class="chibi-meter-fill"></div></div><div class="chibi-dots"></div></div>
+  <div class="chibi-perch synergy locked" data-ability="synergy_8"><div class="chibi-badge">🔒</div><div class="chibi-figure">😇</div><div class="chibi-meter"><div class="chibi-meter-fill"></div></div><div class="chibi-dots"></div></div>
+ </div>
 </div>
 
-<!-- 개발 패널·상단바: game.js가 요구하는 id 유지를 위해 숨긴 채 보존 -->
-<div class="steam-hidden" aria-hidden="true">
+<!-- 개발 패널·상단바·탑 목록·동료 패널: game.js/hud.js id 유지를 위해 숨긴 채 보존 -->
+<div class="steam-hidden" id="legacy-dom-vault" aria-hidden="true">
+<div class="tower" id="towerList" aria-label="왕실 탑 진행도 (디버그 보관)"></div>
+    <div class="wing-panel companions-panel">
+      <h3 id="companionsLabel">합류한 동료</h3>
+      <div class="companions"><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div><div class="comp">?</div></div>
+    </div>
+
 <header id="topBar" class="top-bar">
       <div class="top-bar-head">
         <div class="brand">

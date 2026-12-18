@@ -150,6 +150,13 @@ function getBombZoneHalf() {
 // =====================================================================
 // options: story-mode data tuning {hp, timeLimitSec} overrides the
 // cycle-derived HP/time; loopOverride carries the pattern tier.
+// Neutral shell event: wing standing state machine (phase_3_damaged).
+function broadcastBossHp() {
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    window.dispatchEvent(new CustomEvent('steam:boss-hp-changed',
+      { detail: { hp: boss.hp, maxHp: boss.maxHp } }));
+  }
+}
 function startBossStage(bossType, loopOverride = null, options = null) {
   ensureAudio();
   clearPendingDir();
@@ -209,6 +216,7 @@ function startBossStage(bossType, loopOverride = null, options = null) {
     boss.maxTime = options.timeLimitSec;
   }
   boss.hp = boss.maxHp;
+  broadcastBossHp();
   boss.timeLeft = boss.maxTime;
   boss.introTimer = BOSS_CUTIN_DUR; boss.outroTimer = 0; boss.outroResult = null; boss.dropY = -160;
   boss.hitCount = 0; boss.lastInputDir = 0; boss.stunTimer = 0; boss.whiteFlash = 0; boss.hurtShake = 0; boss.lightningBoltTimer = 0;
@@ -432,6 +440,7 @@ function dealBossDamage(dmg, dx, label, col) {
     boss.toadHurt = 0.2;
     boss.toadHurtFrame = dmg >= 2.5 ? TOAD_FRAME.blown : (boss.hitCount % 2 === 0 ? TOAD_FRAME.wince : TOAD_FRAME.flinch);
   }
+  broadcastBossHp();
   if (boss.hp <= 0) finishBossStage('WIN', dx);
 }
 
@@ -527,6 +536,7 @@ function reflectBomb(bomb, judge, judgeMult) {
     Lighting.addFlash(W / 2, L.faceY, 185, 2.1, 'cool', 0.08, false);
     PixelFX.text(W / 2, L.faceY - 50, `⚡ ${boss.kickStreak}연속 낙뢰!`, PAL.blueBright, true);
     checkBombLordEnrage();
+    broadcastBossHp();
     if (boss.hp <= 0) finishBossStage('WIN');
   }
   updatePanel();

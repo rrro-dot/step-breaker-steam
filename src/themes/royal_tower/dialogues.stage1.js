@@ -16,7 +16,6 @@ export default {
         "speaker": "boss",
         "zh-CN": "真、真的吗？！每天都喝？……那就说好了，殿下。我跟您走！"
       },
-      "requiresClue": "warm_milk",
       "zh-CN": "做我的同伴吧，我每天都会喝你热的牛奶。"
     },
     {
@@ -32,14 +31,6 @@ export default {
         "zh-CN": "……不喝牛奶的继承人，要被送回楼下哦。再见啦，殿下！"
       },
       "zh-CN": "别把我当小孩子！我可是王位继承人！"
-    }
-  ],
-  "clues": [
-    {
-      "en": "warm milk",
-      "id": "warm_milk",
-      "ko": "따뜻한 우유",
-      "zh-CN": "热牛奶"
     }
   ],
   "lines": [

@@ -34,7 +34,6 @@ export default {
         "zh-CN": "[占位] 错误选项"
       }
     ],
-    "clues": [],
     "lines": [
       {
         "en": "[PLACEHOLDER] Sylvia line 1 — to be written in Gemini",
@@ -99,7 +98,6 @@ export default {
         "zh-CN": "[占位] 错误选项"
       }
     ],
-    "clues": [],
     "lines": [
       {
         "en": "[PLACEHOLDER] Nox line 1 — to be written in Gemini",
@@ -164,7 +162,6 @@ export default {
         "zh-CN": "[占位] 错误选项"
       }
     ],
-    "clues": [],
     "lines": [
       {
         "en": "[PLACEHOLDER] Camilla line 1 — to be written in Gemini",
@@ -229,7 +226,6 @@ export default {
         "zh-CN": "[占位] 错误选项"
       }
     ],
-    "clues": [],
     "lines": [
       {
         "en": "[PLACEHOLDER] Seolhwa line 1 — to be written in Gemini",
@@ -294,7 +290,6 @@ export default {
         "zh-CN": "[占位] 错误选项"
       }
     ],
-    "clues": [],
     "lines": [
       {
         "en": "[PLACEHOLDER] Valkyria line 1 — to be written in Gemini",
@@ -359,7 +354,6 @@ export default {
         "zh-CN": "[占位] 错误选项"
       }
     ],
-    "clues": [],
     "lines": [
       {
         "en": "[PLACEHOLDER] Seraphina line 1 — to be written in Gemini",
@@ -424,7 +418,6 @@ export default {
         "zh-CN": "[占位] 错误选项"
       }
     ],
-    "clues": [],
     "lines": [
       {
         "en": "[PLACEHOLDER] The King (Father) line 1 — to be written in Gemini",

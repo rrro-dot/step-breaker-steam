@@ -11,6 +11,62 @@ export const STAGES_DATA = {
     "defaultBpm": 132,
     "enabledAfterStage": 18
   },
+  "metaUnlocks": [
+    {
+      "id": "lightning_dash",
+      "order": 1,
+      "slot": "core_1",
+      "unlockAtStage": "1-2"
+    },
+    {
+      "id": "fever",
+      "order": 2,
+      "slot": "core_2",
+      "unlockAfterChapter": 2
+    },
+    {
+      "id": "shield",
+      "order": 3,
+      "slot": "core_3",
+      "stacks": 2,
+      "unlockAfterChapter": 3
+    },
+    {
+      "id": "sister_wave",
+      "order": 4,
+      "slot": "core_4",
+      "steps": 7,
+      "unlockAfterChapter": 4
+    },
+    {
+      "effect": "shield_stacks_plus_1",
+      "id": "synergy_5",
+      "order": 5,
+      "slot": "synergy_left_1",
+      "unlockAfterChapter": 5
+    },
+    {
+      "effect": "fever_duration_plus_25pct",
+      "id": "synergy_6",
+      "order": 6,
+      "slot": "synergy_left_2",
+      "unlockAfterChapter": 6
+    },
+    {
+      "effect": "sister_wave_steps_7_to_5",
+      "id": "synergy_7",
+      "order": 7,
+      "slot": "synergy_right_1",
+      "unlockAfterChapter": 7
+    },
+    {
+      "effect": "lightning_charge_plus_25pct",
+      "id": "synergy_8",
+      "order": 8,
+      "slot": "synergy_right_2",
+      "unlockAfterChapter": 8
+    }
+  ],
   "palette": {
     "black": "#181326",
     "crimson": "#FF4D6D",
@@ -1164,8 +1220,10 @@ export const STAGES_DATA = {
   "theme": "royal_tower"
 };
 
+
 export const STAGES = STAGES_DATA.stages;
 export const INFINITE_MODE = STAGES_DATA.infiniteMode;
+export const META_UNLOCKS = STAGES_DATA.metaUnlocks || [];
 
 // Neutral number array handed to the engine (no theme names cross over).
 // 18 entries: chapter prelude (X-1) + boss stage (X-2) per chapter.

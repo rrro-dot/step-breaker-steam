@@ -18,7 +18,7 @@
 // Entering 1-2 for the first time (save-flagged) shows the lightning
 // dash unlock banner; 1-1 runs with the dash locked by stage params.
 
-import { STAGES, stageAtFloor } from './data/stages.js';
+import { STAGES, META_UNLOCKS, stageAtFloor } from './data/stages.js';
 import { createSaveStore } from './save.js';
 
 const STRINGS = {
@@ -102,6 +102,21 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   let tauntTimer = null;
 
   const save = () => store.load();
+  // Permanent ability unlocks (stages.json metaUnlocks is the order source).
+  // The engine/HUD only receive the neutral id list; endless unlocks all.
+  function dispatchMetaUnlocks(endless = false) {
+    window.dispatchEvent(new CustomEvent('steam:meta-unlocks',
+      { detail: { unlocks: [...save().metaUnlocks], endless } }));
+  }
+  function grantUnlock(id) {
+    if (!id || save().metaUnlocks.includes(id)) return false;
+    store.update((sv) => { if (!sv.metaUnlocks.includes(id)) sv.metaUnlocks.push(id); });
+    return true;
+  }
+  function grantChapterUnlock(chapter) {
+    const def = META_UNLOCKS.find((u) => u.unlockAfterChapter === chapter);
+    if (def) grantUnlock(def.id);
+  }
   const stageData = (i) => STAGES[i];
   const badEndingId = (i) => {
     const s = stageData(i);
@@ -299,14 +314,15 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     nextBtn.classList.remove('open');
     taunt.classList.remove('open');
     setState('STAGE_CLIMB');
+    if (stageData(stageIndex).id === '1-2') grantUnlock('lightning_dash');
+    dispatchMetaUnlocks(false);
     window.dispatchEvent(new CustomEvent('steam:start-stage',
       { detail: { stageIndex } }));
     updateDirectBtn();
     // First-ever entry into 1-2: lightning dash unlock banner (once,
     // save-flagged so retries/replays do not repeat it).
     if (stageData(stageIndex).id === '1-2' && !save().lightningUnlockBannerSeen) {
-      store.update((sv) => { sv.lightningUnlockBannerSeen = true;
-        if (!sv.metaUnlocks.includes('lightning_dash')) sv.metaUnlocks.push('lightning_dash'); });
+      store.update((sv) => { sv.lightningUnlockBannerSeen = true; });
       showBanner(S.lightningUnlock);
     }
   }
@@ -316,6 +332,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     engineDying = false; engineGameOver = false;
     closePanel();
     setState('STAGE_CLIMB');
+    dispatchMetaUnlocks(true);
     window.dispatchEvent(new CustomEvent('steam:start-endless'));
     updateDirectBtn();
   }
@@ -342,6 +359,11 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     store.update((sv) => {
       sv.highestClearedStage = Math.max(sv.highestClearedStage, i + 1);
     });
+    // Chapter-clear permanent ability (fever/shield/sister_wave/synergy_*).
+    if (stageData(i).type === 'boss') {
+      grantChapterUnlock(stageData(i).chapter);
+      dispatchMetaUnlocks(false);
+    }
     if (stageData(i).type === 'boss') {
       showBanner(S.joinBanner(pick(stageData(i).boss.name)));
     }
@@ -377,6 +399,8 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     mode = 'story';
     stageIndex = Math.max(0, Math.min(STAGES.length - 1,
       Math.floor(e.detail.stageIndex) || 0));
+    if (stageData(stageIndex).id === '1-2') grantUnlock('lightning_dash');
+    dispatchMetaUnlocks(false);
   });
   window.addEventListener('steam:start-endless', () => { mode = 'endless'; });
   window.addEventListener('steam:floor-changed', (e) => {

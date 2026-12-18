@@ -211,6 +211,41 @@ function steamLightningUnlocked() {
   const p = STEAM_STAGE_PARAMS[Math.min(steamStageIdx, STEAM_STAGE_PARAMS.length - 1)];
   return !p || p.lightningUnlocked !== false;
 }
+// Permanent ability unlocks (metaUnlocks order in stages.json): the shell
+// dispatches the neutral id list ('steam:meta-unlocks') before every stage
+// start. Story abilities stay locked until earned; endless/mobile keep the
+// original always-on systems (builds/shop/snowball are endless-only).
+let steamMetaUnlocks = new Set(
+  (typeof window !== 'undefined' && Array.isArray(window.__STEAM_META_UNLOCKS__))
+    ? window.__STEAM_META_UNLOCKS__ : []);
+function steamAbilityUnlocked(id) {
+  if (!steamStoryActive()) return true;
+  return steamMetaUnlocks.has(id);
+}
+function steamFeverDuration() {
+  return FEVER_DURATION * (steamAbilityUnlocked('synergy_6') && steamStoryActive() ? 1.25 : 1);
+}
+function steamAbilityFired(id) {
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    window.dispatchEvent(new CustomEvent('steam:ability-fired', { detail: { id } }));
+    // Neutral event for the wing standing state machine.
+    window.dispatchEvent(new CustomEvent('steam:skill-triggered', { detail: { skill: id } }));
+  }
+}
+// Neutral event: player mistake (wrong direction / collapsing stair),
+// whether a shield stack saved the run or not.
+function steamPlayerMistake(savedByShield) {
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    window.dispatchEvent(new CustomEvent('steam:player-mistake',
+      { detail: { savedByShield: !!savedByShield } }));
+  }
+}
+// Fever charge gate: locked fever (before chapter-2 clear) never charges.
+function addFeverCharge(amount) {
+  if (!steamAbilityUnlocked('fever') || S.feverTimer > 0) return;
+  S.feverGauge = Math.min(100, S.feverGauge + amount);
+  if (S.feverGauge >= 100) activateFever();
+}
 // Prelude target reached: offer the clear to the shell as a cancelable
 // event (taunt + advance to the boss stage). Unclaimed (no shell) just
 // advances the target pointer and climbing continues seamlessly.
@@ -932,7 +967,7 @@ function startGame() {
   S.floor = 0; S.combo = 0; S.maxCombo = 0; S.kickKOs = 0; S.bossKOs = 0;
   S.gold = (!S.steamStory && S.selectedTrait === 'midas') ? 50 : 0;
   S.timeGauge = 100;
-  S.feverGauge = (!S.steamStory && S.selectedTrait === 'speed') ? 40 : 0;
+  S.feverGauge = (!S.steamStory && S.selectedTrait === 'speed') ? 40 : 0; // story fever starts empty (A안)
   S.feverTimer = 0;
   S.feverEntryTimer = 0;
   S.feverStaggerTimer = 0;
@@ -942,7 +977,12 @@ function startGame() {
   S.hasStartedClimbing = false;
 
   S.builds = { lightning: 0, shieldUpgrade: 0, shockwave: 0, steelBoots: 0, vampKick: 0 };
-  S.shieldStacks = (!S.steamStory && S.selectedTrait === 'guardian') ? 2 : 0;
+  // Shield: story stacks come only from the permanent 'shield' unlock
+  // (chapter-3 clear, +1 with synergy_5); trait shield is endless-only.
+  S.shieldStacks = S.steamStory
+    ? (steamAbilityUnlocked('shield') ? 2 + (steamAbilityUnlocked('synergy_5') ? 1 : 0) : 0)
+    : (S.selectedTrait === 'guardian' ? 2 : 0);
+  S.sisterWaveSteps = 0;
   S.hadShield = S.shieldStacks > 0;
   S.shieldBreakTimer = 0; S.shieldBreakSlot = -1; S.shieldShards = [];
   S.shockwaveSteps = 0;
@@ -988,7 +1028,8 @@ function startGame() {
 function addLightningCharge(amount) {
   if (!steamLightningUnlocked()) return; // locked stage: gauge never charges
   if (S.state === 'AUTO_MOVE' || S.lightningGauge >= LIGHTNING_CFG.chargeMax) return;
-  const mult = 1 + S.builds.lightning * 0.25;
+  const mult = (1 + S.builds.lightning * 0.25)
+    * (steamStoryActive() && steamAbilityUnlocked('synergy_8') ? 1.25 : 1);
   const prev = S.lightningGauge;
   S.lightningGauge = Math.min(LIGHTNING_CFG.chargeMax, S.lightningGauge + amount * mult);
   if (prev < LIGHTNING_CFG.chargeMax && S.lightningGauge >= LIGHTNING_CFG.chargeMax) {
@@ -1012,6 +1053,7 @@ function triggerManualLightningDash() {
   S.feverStaggerTimer = 0;
   S.showNextArrowHighlight = false;
   S.state = 'AUTO_MOVE';
+  steamAbilityFired('lightning_dash');
   requestInterpSnap(); // 번개 돌진 시작
   LightningDashFX.startDash(S.player.x, S.player.y, S.player.dir); // pixelfx thunderclap act
   S.autoMove.remaining = getWarpSteps();
@@ -1050,13 +1092,13 @@ function grantEnemyKORewards(kind, x, y, dx, wasHeavy) {
     fBonus += 14 + (S.builds.vampKick - 1) * 6;
   }
   S.timeGauge = Math.min(100, S.timeGauge + tBonus);
-  if (S.feverTimer <= 0) S.feverGauge = Math.min(100, S.feverGauge + fBonus);
+  addFeverCharge(fBonus);
   addLightningCharge(wasHeavy ? LIGHTNING_CFG.chargePerHeavyKill : LIGHTNING_CFG.chargePerKill);
 
   PixelFX.flyEnemy(x, y, dx, kind);
   if (S.state === 'AUTO_MOVE') LightningDashFX.strike(x, y); // 대시 관통 낙뢰
   PixelFX.burst(x, y - minionY(14), 14, [PAL.white, PAL.goldHi, PAL.flameMid], -2.2);
-  PixelFX.text(x, y - minionY(36), wasHeavy ? `⏳ +${tBonus}% TIME!` : `+${gGain}G`, wasHeavy ? PAL.cyanMid : PAL.goldHi, wasHeavy);
+  if (wasHeavy || gGain > 0) PixelFX.text(x, y - minionY(36), wasHeavy ? `⏳ +${tBonus}% TIME!` : `+${gGain}G`, wasHeavy ? PAL.cyanMid : PAL.goldHi, wasHeavy);
 }
 
 function performRaymanAttack(targetStair, dx) {
@@ -1142,8 +1184,10 @@ function notifyShieldBroken(cx, cy) {
 }
 
 function activateFever() {
+  if (!steamAbilityUnlocked('fever')) { S.feverGauge = 0; return; }
   S.feverGauge = 0;
-  S.feverTimer = FEVER_DURATION;
+  S.feverTimer = steamFeverDuration();
+  steamAbilityFired('fever');
   S.feverEntryTimer = 0.9; // 진입 순간 큰 FEVER!! 스플래시 표시 시간
   S.feverStaggerTimer = 0;
   S.timeGauge = Math.min(100, S.timeGauge + 10);
@@ -1165,6 +1209,7 @@ function activateFever() {
 
 function triggerShieldSave(fromCrumble) {
   S.shieldStacks--;
+  steamAbilityFired('shield');
   notifyShieldBroken(S.player.x, S.player.y - 16);
   S.hitStopTimer = SHIELD_SAVE_CFG.hitStop;
   S.landingTimerGrace = SHIELD_SAVE_CFG.landingTimerGrace;
@@ -1221,7 +1266,7 @@ function handleStepInput(dx) {
   if (dx !== neededDir) {
     if (S.feverTimer > 0) {
       // 피버 오입력: 즉사(DYING) 면제 + 전체 피버 게이지 28% 즉시 차감 + 0.10초 삐끗 경직 + MISS!
-      S.feverTimer = Math.max(0, S.feverTimer - FEVER_DURATION * FEVER_MISTAKE_PENALTY);
+      S.feverTimer = Math.max(0, S.feverTimer - steamFeverDuration() * FEVER_MISTAKE_PENALTY);
       S.feverStaggerTimer = FEVER_STAGGER_DURATION;
       S.player.hitFlash = 6;
       S.player.lungeX = -dx * 4;
@@ -1249,7 +1294,8 @@ function handleStepInput(dx) {
       showBanner('⚡ 착지 보정!', '착지 직후 실수 무시', PAL.goldMid, PAL.void, 0.85);
       return;
     }
-    if (S.shieldStacks > 0) { triggerShieldSave(false); return; }
+    if (S.shieldStacks > 0) { steamPlayerMistake(true); triggerShieldSave(false); return; }
+    steamPlayerMistake(false);
     S.player.dir = dx;
     triggerGameOver('잘못된 방향을 눌렀습니다!', 'fall', dx);
     return;
@@ -1277,7 +1323,7 @@ function handleStepInput(dx) {
   if (curStair && curStair.type === 'crumble' && S.crumbleTimer > 0) {
     const eg = Math.round(15 * getGoldMult());
     S.gold += eg;
-    PixelFX.text(S.player.x, S.player.y - 30, `+${eg}G 탈출!`, PAL.goldHi);
+    if (eg > 0) PixelFX.text(S.player.x, S.player.y - 30, `+${eg}G 탈출!`, PAL.goldHi);
   }
   S.crumbleTimer = 0; S.showNextArrowHighlight = false; S.landingInputGrace = 0; S.landingTimerGrace = 0;
   S.player.dir = dx;
@@ -1335,7 +1381,7 @@ function advanceOneStep(stair, isFork) {
       rec *= 1.3;
       const g = Math.round(12 * getGoldMult());
       S.gold += g;
-      PixelFX.text(S.player.x, S.player.y - 26, `+${g}G`, PAL.goldHi);
+      if (g > 0) PixelFX.text(S.player.x, S.player.y - 26, `+${g}G`, PAL.goldHi);
     } else {
       S.gold += Math.round(1 * getGoldMult());
     }
@@ -1355,11 +1401,8 @@ function advanceOneStep(stair, isFork) {
 
   // B-R-E-A-K 알파벳 수집
 
-  // Fever Gauge
-  if (S.feverTimer <= 0) {
-    S.feverGauge += 4 * (1 + S.builds.shockwave);
-    if (S.feverGauge >= 100) activateFever();
-  }
+  // Fever Gauge (locked until chapter-2 clear in story)
+  addFeverCharge(4 * (1 + S.builds.shockwave));
 
   // Shockwave Purification
   if (S.builds.shockwave > 0 && ++S.shockwaveSteps >= 7) {
@@ -1368,6 +1411,29 @@ function advanceOneStep(stair, isFork) {
       if (S.stairs[i] && S.stairs[i].type === 'crumble') S.stairs[i].type = 'gold';
     }
     PixelFX.ring(S.player.x, S.player.y - 12, 60, [PAL.cyanMid, PAL.white]);
+  }
+
+  // Sister wave (누나찬스, chapter-4 clear): every N steps a purification
+  // shockwave cleans cracked/crumble stairs ahead and hits enemies.
+  // synergy_7 shortens N 7 -> 5. Story-only permanent ability; the endless
+  // shockwave build above stays untouched.
+  if (steamStoryActive() && steamAbilityUnlocked('sister_wave')) {
+    const need = steamAbilityUnlocked('synergy_7') ? 5 : 7;
+    if (++S.sisterWaveSteps >= need) {
+      S.sisterWaveSteps = 0;
+      for (let i = S.floor + 1; i <= S.floor + 6 && i < S.stairs.length; i++) {
+        const st = S.stairs[i];
+        if (!st) continue;
+        if (st.type === 'cracked' || st.type === 'crumble') { st.type = 'normal'; st.crack = 0; }
+        if (st.enemy && st.enemy.hp > 0) {
+          st.enemy.hp -= 1;
+          if (st.enemy.hp <= 0) st.enemy = null;
+        }
+      }
+      PixelFX.ring(S.player.x, S.player.y - 12, 72, [PAL.cyanMid, PAL.white]);
+      PixelFX.text(S.player.x, S.player.y - 44, '💥 누나찬스!', PAL.cyanMid, true);
+      steamAbilityFired('sister_wave');
+    }
   }
 
   // Lightning Gauge Charge (수동 발동 전용 — 20콤보 자동 발동 제거)
@@ -1436,7 +1502,7 @@ function chooseForkByDirection(forkStair, dx) {
     reanchorAfterFork(forkStair.index, forkStair.rightX);
     const fg = Math.round(80 * getGoldMult());
     S.gold += fg;
-    S.feverGauge = Math.min(100, S.feverGauge + 35);
+    addFeverCharge(35);
     S.forkRiskFloors = 6;
     SFX.ko();
     PixelFX.text(forkStair.x, forkStair.y - 34, `위험 +${fg}G`, PAL.goldBright, true);
@@ -1666,18 +1732,55 @@ function triggerGameOver(reason, kind = 'fall', dir = S.player.dir, knockbackMul
 // reward shop or its existing comic knockback death. No theme names cross
 // this boundary.
 let steamLastBroadcastFloor = -1;
+let steamLastAbilityTick = -99;
+function steamBroadcastAbility() {
+  if (!STEAM_STAGE_TARGETS || typeof window === 'undefined') return;
+  if (S.tickCount - steamLastAbilityTick < 6) return; // ~10Hz HUD sync
+  steamLastAbilityTick = S.tickCount;
+  const sisterNeed = steamAbilityUnlocked('synergy_7') ? 5 : 7;
+  window.dispatchEvent(new CustomEvent('steam:ability-state', { detail: {
+    endless: steamEndlessMode, state: S.state, paused: !!S.paused,
+    timeGauge: S.timeGauge, gold: S.gold, combo: S.combo,
+    lightningGauge: S.lightningGauge,
+    lightningMax: LIGHTNING_CFG.chargeMax,
+    lightningUnlocked: steamLightningUnlocked(),
+    feverGauge: S.feverGauge, feverTimer: S.feverTimer,
+    feverDuration: steamFeverDuration(),
+    shieldStacks: S.shieldStacks,
+    sisterSteps: S.sisterWaveSteps || 0, sisterNeed,
+    hitFlash: S.player ? S.player.hitFlash : 0,
+    floor: S.floor,
+    nextDir: (S.stairs[S.floor + 1] && S.stairs[S.floor + 1].dirFromPrev) || 0,
+    unlocks: [...steamMetaUnlocks],
+  } }));
+}
 function steamBroadcastFloor() {
+  steamBroadcastAbility();
   if (!STEAM_STAGE_TARGETS || S.floor === steamLastBroadcastFloor) return;
   steamLastBroadcastFloor = S.floor;
   // During a boss fight steamStageIdx already points at the next stage;
   // report the stage being fought so wing HUD/dialogue stay on it.
   const inBoss = S.state === 'BOSS_INTRO' || S.state === 'BOSS_FIGHT' || S.state === 'BOSS_OUTRO';
+  const stageIndex = inBoss ? Math.max(0, steamStageIdx - 1) : steamStageIdx;
+  // Stage-local progress for the wing standing phases (0~49/50~84/85~100%).
+  let progressFloor = S.floor % 100, targetFloor = 100;
+  if (!steamEndlessMode && STEAM_STAGE_TARGETS[stageIndex] !== undefined) {
+    const prev = stageIndex > 0 ? STEAM_STAGE_TARGETS[stageIndex - 1] : 0;
+    progressFloor = Math.max(0, S.floor - prev);
+    targetFloor = Math.max(1, STEAM_STAGE_TARGETS[stageIndex] - prev);
+  }
   window.dispatchEvent(new CustomEvent('steam:floor-changed',
-    { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor,
-                stageIndex: inBoss ? Math.max(0, steamStageIdx - 1) : steamStageIdx,
+    { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor, stageIndex,
+                progressFloor, targetFloor, combo: S.combo, state: S.state,
                 endless: steamEndlessMode, skinKey: steamSkinKey() } }));
 }
 if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+  window.addEventListener('steam:meta-unlocks', (e) => {
+    const list = e.detail && Array.isArray(e.detail.unlocks) ? e.detail.unlocks : [];
+    steamMetaUnlocks = new Set(list);
+    steamLastAbilityTick = -99;
+    steamBroadcastAbility();
+  });
   window.addEventListener('steam:dialogue-closed', (e) => {
     if (!steamPendingBossClear) return; // manual (T/button) dialogue
     steamPendingBossClear = false;
@@ -1985,8 +2088,8 @@ function updateFixed(dt) {
       if (cur && cur.type === 'crumble') {
         S.crumbleTimer += dt; cur.crack = Math.min(1, S.crumbleTimer / CRUMBLE_LIMIT);
         if (S.crumbleTimer >= CRUMBLE_LIMIT) {
-          if (S.shieldStacks > 0) { cur.type = 'gold'; cur.crack = 0; S.crumbleTimer = 0; triggerShieldSave(true); }
-          else { triggerGameOver('붕괴 계단이 무너졌습니다!', 'fall', S.player.dir); return; }
+          if (S.shieldStacks > 0) { cur.type = 'gold'; cur.crack = 0; S.crumbleTimer = 0; steamPlayerMistake(true); triggerShieldSave(true); }
+          else { steamPlayerMistake(false); triggerGameOver('붕괴 계단이 무너졌습니다!', 'fall', S.player.dir); return; }
         }
       } else if (cur && cur.type === 'cracked' && !cur.collapsed) {
         if (!cur.crackedSounded) {
@@ -2000,6 +2103,7 @@ function updateFixed(dt) {
           S.crackedTimer = 0;
           SFX.crackedCollapse();
           PixelFX.stoneDebris(cur.x, cur.y);
+          steamPlayerMistake(false);
           triggerGameOver('금 간 계단이 무너졌습니다!', 'fall', S.player.dir);
           return;
         }
@@ -2455,7 +2559,11 @@ function render() {
 
   // PC(480×360): 상단 77% 지점 · 모바일(360×H): 하단 27% 지점 고정 + 1.5배 카메라 줌 (save/translate/scale/restore만 사용)
   const zoom = getWorldZoom();
-  const anchorRatio = VIEW.isPC ? VIEWPORT_CFG.pcPlayerAnchorY : (1 - VIEWPORT_CFG.playerBottomRatio);
+  // Steam HUD: full-height theater (no bottom stage), so the prince
+  // anchor sits low again to maximise the stair preview above.
+  const anchorRatio = (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__)
+    ? 0.74
+    : VIEW.isPC ? VIEWPORT_CFG.pcPlayerAnchorY : (1 - VIEWPORT_CFG.playerBottomRatio);
   const anchorX = Math.round(W / 2);
   const anchorY = Math.round(H * anchorRatio);
   const shakeX = S.cam.shake > 0 ? (Math.random() - 0.5) * S.cam.shake : 0;
@@ -2525,6 +2633,8 @@ function render() {
     rect(ax - 4, ay - 26, 8, 20, PAL.flash);
   });
   const heroScale = VIEWPORT_CFG.heroScale || 1; // 도사는 계단보다 한 단계 크게 (발밑 기준 확대, 판정 좌표 불변)
+  const heroWorldX = S.player.x;
+  const heroWorldY = S.player.y;
   LightningDashFX.drawAura(ox, oy, 'back', heroScale);
   // 호핑 중이면 보이는 위치는 호핑 포즈(정수 정렬), 그림자는 지면 투영점에 고정.
   // 비활성 시 기존 렌더 보간 좌표 그대로 (착지점=논리 좌표라 이음매 없음).
@@ -2547,6 +2657,20 @@ function render() {
   LightningDashFX.draw(ox, oy);
 
   ctx.restore();
+  // Fever halo (성자 후광): pixel ring segments above the prince head,
+  // palette-blinked in steps — no alpha, integer rects only. Replaces the
+  // old top fever bar in the steam HUD.
+  if (S.feverTimer > 0) {
+    const hx = Math.round(anchorX + (ox + heroWorldX) * zoom);
+    const hy = Math.round(anchorY + (oy + heroWorldY - 52) * zoom);
+    const cols = [PAL.goldHi, PAL.white, PAL.cyanMid];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + ((S.tickCount >> 2) % 4) * (Math.PI / 24);
+      const rx = Math.round(hx + Math.cos(a) * 26);
+      const ry = Math.round(hy + Math.sin(a) * 7);
+      rect(rx - 3, ry - 2, 6, 4, cols[(i + (S.tickCount >> 2)) % 3]);
+    }
+  }
   BulletImpactFX.drawWorld(ox, oy, anchorX, anchorY, zoom);
 
   // HUD (PC 480×360 컴팩트 42px 바 / 모바일 360×H Safe Area + 60px 바)
@@ -2592,8 +2716,9 @@ function render() {
     ctx.fillText('🔥 TIME FREEZE', barX + barW / 2, tBarY + (isPC ? 8 : 11));
   }
   const feverReady = S.feverTimer <= 0 && S.feverGauge >= 100;
-  drawGauge(fBarY, fBarH,
-    S.feverTimer > 0 ? S.feverTimer / FEVER_DURATION : S.feverGauge / 100,
+  // Steam HUD: no top fever bar (chibi stage + halo carry fever state).
+  if (!(typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__)) drawGauge(fBarY, fBarH,
+    S.feverTimer > 0 ? S.feverTimer / steamFeverDuration() : S.feverGauge / 100,
     S.feverTimer > 0 ? PAL.goldHi : feverReady ? (S.tickCount % 12 < 6 ? PAL.goldMid : PAL.cyanMid) : PAL.cyanMid);
 
   ctx.font = isPC ? "11px 'SBEmoji12', 'DazelDS15', monospace" : "13px 'SBEmoji12', 'DazelDS15', monospace";
@@ -2604,7 +2729,7 @@ function render() {
     ctx.fillText(txt, x, textY);
   };
   hudText(`🥊${S.kickKOs}`, barX, PAL.flameMid, 'left');
-  hudText(`${S.gold}G`, W - 12, PAL.goldMid, 'right');
+  if (!steamStoryActive()) hudText(`${S.gold}G`, W - 12, PAL.goldMid, 'right'); // gold is endless-only
   // 오른 계단수 중앙 크게 (박스 없음) + 콤보 배지
   ctx.font = isPC ? "17px 'SBEmoji12', 'DazelDS15', monospace" : "19px 'SBEmoji12', 'DazelDS15', monospace";
   const floorTxt = `${S.floor}F`;
@@ -3073,7 +3198,7 @@ function syncViewport() {
     // 스테이지(레터박스 영역) 실측 기준으로 정수 배율 계산, 캐비닛을 그 크기로 고정
     let availW = winW, availH = winH;
     try {
-      const stageEl = document.getElementById('stage');
+      const stageEl = document.getElementById('theater') || document.getElementById('stage');
       const r = stageEl && stageEl.getBoundingClientRect ? stageEl.getBoundingClientRect() : null;
       if (r && r.width > 10 && r.height > 10) { availW = r.width; availH = r.height; }
     } catch (e) {}
@@ -3082,6 +3207,19 @@ function syncViewport() {
       cabinetEl.style.width = `${res.cssW}px`;
       cabinetEl.style.height = `${res.cssH}px`;
       cabinetEl.style.margin = 'auto';
+      // Publish letterbox insets so Clippy chibi perches sit on the
+      // canvas frame edges even when integer scaling letterboxes.
+      try {
+        const stageRoot = document.getElementById('stage');
+        const sr = stageRoot && stageRoot.getBoundingClientRect();
+        const cr = cabinetEl.getBoundingClientRect();
+        if (stageRoot && sr && cr) {
+          stageRoot.style.setProperty('--canvas-top',
+            `${Math.max(0, Math.round(cr.top - sr.top))}px`);
+          stageRoot.style.setProperty('--canvas-bottom',
+            `${Math.max(0, Math.round(sr.bottom - cr.bottom))}px`);
+        }
+      } catch (e) {}
     }
   } else if (isPC) {
     // 가로 화면(innerWidth > innerHeight): 480×360 (4:3) 정수 배율 우선 중앙 정렬

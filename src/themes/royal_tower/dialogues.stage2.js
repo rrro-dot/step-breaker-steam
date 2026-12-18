@@ -16,7 +16,6 @@ export default {
         "speaker": "boss",
         "zh-CN": "……被你发现了。哼，每天好好吃饭，我就跟你走，小家伙。"
       },
-      "requiresClue": "mild_soup",
       "zh-CN": "你特意为我煮了不辣的那碗。谢谢你，神乐姐。做我的同伴吧。"
     },
     {
@@ -32,14 +31,6 @@ export default {
         "zh-CN": "高级？敢侮辱我的汤，就连宴会桌一起飞出去吧！"
       },
       "zh-CN": "鬼族做的菜肯定只有辣。王室主厨就该做得更高级！"
-    }
-  ],
-  "clues": [
-    {
-      "en": "the mild soup kept warm for the youngest prince",
-      "id": "mild_soup",
-      "ko": "막내 몫으로 따뜻하게 데워둔 맵지 않은 수프",
-      "zh-CN": "为小王子温着的不辣的汤"
     }
   ],
   "lines": [

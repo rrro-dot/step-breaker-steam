@@ -5,7 +5,7 @@
 ## 구성
 - `src/steam/dialogue.js` — 오버레이 로직. 테마명을 모른다. `initSteamDialogue({stageData, stageIndex, locale, companionSlot, knockbackMult})` (`stageIndex` 기본 0)
 - `src/steam/dialogue.css` — 오버레이 스타일 (CENTERED_WINGS 셸과 분리)
-- `src/themes/royal_tower/dialogues.stage1.json` — 1F 라비 대사 원본 (ko/zh-CN/en, 단서·정답 조건 포함). 대사 문구는 가안
+- `src/themes/royal_tower/dialogues.stage1.json` — 1F 라비 대사 원본 (ko/zh-CN/en). 대사 문구는 가안
 - `src/steam/data/stages.json` — 스테이지 데이터 단일 소스 (1~9F 보스/존/`targetFloors`/난이도/기믹/BPM/`knockbackMult`). `src/steam/data/stages.js`는 생성된 JS 미러+파생 헬퍼이며, 엔진에는 중립 배열 `window.__STEAM_STAGE_TARGETS__`/`__STEAM_STAGE_PARAMS__`만 전달
 - `src/steam/hud.js` — 좌측 윙 스테이지 HUD·탑 진행도·BPM 바운스·캐릭터 아트 폴백
 - `src/themes/royal_tower/dialogues.stage1.js` — 위 JSON의 JS 미러. `file://`·패키징 빌드에서 로컬 JSON `fetch()`가 막힐 수 있어 모듈로 임포트한다. JSON을 고치면 이 파일도 다시 생성할 것
@@ -48,5 +48,5 @@ game.js가 이를 받아 정답일 때만 상점을 열고, 오답이면 보류�
 
 ## 한계
 - 테마는 왕실 탑으로 확정. 대사 문구와 2F~8F 보스 이름은 플레이스홀더, 캐릭터 일러스트는 미납품이라 실루엣 플레이스홀더가 뜬다 (`assets/steam_waifu/prince_smug.png`, `1f_rabi_idle.png` 등 stages.json의 보스 에셋 경로에 넣으면 자동 교체).
-- 단서(`clues`, `requiresClue`)는 데이터에만 있고, 등반 중 단서 획득·선택지 잠금은 아직 구현하지 않았다.
+- 단서 시스템은 2026-12-18 확정안으로 삭제됐다: UI와 `clues`/`requiresClue` 구조 필드 제거, 대사 문구는 유지.
 - 스테이지 2~9 대사 데이터와 동료 패시브는 미구현. 그래서 2~9F 격파 시에는 자동 대화 없이 보상 상점으로 바로 간다. 대화 레이어는 스테이지 하나만 들고 있어, 대사 추가 시 스테이지별 레이어 교체/다중 초기화가 필요하다. 보스전 내부 연출(게이트 계단 등)은 아직 100F 주기 기준이라 스토리 보스 층수(35F 등)에서는 예고 연출이 어긋날 수 있다.

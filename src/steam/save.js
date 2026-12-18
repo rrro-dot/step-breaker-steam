@@ -58,11 +58,22 @@ export function sanitizeSave(raw) {
     base.metaUnlocks = [...new Set(
       raw.metaUnlocks.filter((v) => typeof v === 'string' && v))];
   }
-  // Lightning dash is the chapter-1 permanent unlock: derive it for saves
-  // that predate metaUnlocks so progress is never lost.
-  if ((base.highestClearedStage >= 2 || base.lightningUnlockBannerSeen)
-      && !base.metaUnlocks.includes('lightning_dash')) {
-    base.metaUnlocks.push('lightning_dash');
+  // Permanent ability order (stages.json metaUnlocks): derive every unlock
+  // the cleared-stage count implies, so saves that predate a given unlock
+  // (or were migrated) never lose progress. Unlocks are never removed.
+  // highestClearedStage counts cleared substages: chapter N boss clear = 2N.
+  const derived = [
+    ['lightning_dash', base.highestClearedStage >= 2 || base.lightningUnlockBannerSeen],
+    ['fever', base.highestClearedStage >= 4],        // chapter 2 clear
+    ['shield', base.highestClearedStage >= 6],       // chapter 3 clear
+    ['sister_wave', base.highestClearedStage >= 8],  // chapter 4 clear
+    ['synergy_5', base.highestClearedStage >= 10],
+    ['synergy_6', base.highestClearedStage >= 12],
+    ['synergy_7', base.highestClearedStage >= 14],
+    ['synergy_8', base.highestClearedStage >= 16],
+  ];
+  for (const [id, earned] of derived) {
+    if (earned && !base.metaUnlocks.includes(id)) base.metaUnlocks.push(id);
   }
   return base;
 }

@@ -4,7 +4,7 @@
 #dlgDemoBtn{position:absolute;right:22%;top:2.7cqw;z-index:60;background:var(--royal-crimson,#FF4D6D);color:var(--royal-ivory,#F2E9E4);border:2px solid var(--royal-gold,#F2C244);border-radius:.7cqw;padding:.55cqw 1cqw;font-size:1cqw;font-weight:900;cursor:pointer;box-shadow:0 .4cqw 1.2cqw rgba(0,0,0,.4)}
 #dlgOverlay{position:absolute;inset:0;z-index:70;display:none;background:linear-gradient(180deg,rgba(24,19,38,.18) 0%,rgba(24,19,38,.55) 62%,rgba(24,19,38,.9) 100%)}
 #dlgOverlay.open{display:block}
-#dlgBox{position:absolute;left:17%;right:17%;bottom:3.5%;background:rgba(24,19,38,.95);border:3px solid var(--royal-gold,#F2C244);border-radius:1.1cqw;padding:1.4cqw 1.8cqw;color:var(--royal-ivory,#F2E9E4);box-shadow:8px 8px 0 rgba(0,0,0,.55)}
+#dlgBox{position:absolute;left:17%;right:17%;bottom:19.5%;background:rgba(24,19,38,.95);border:3px solid var(--royal-gold,#F2C244);border-radius:1.1cqw;padding:1.4cqw 1.8cqw;color:var(--royal-ivory,#F2E9E4);box-shadow:8px 8px 0 rgba(0,0,0,.55)}
 #dlgName{display:inline-block;background:var(--royal-crimson,#FF4D6D);border:2px solid var(--royal-gold,#F2C244);padding:.15cqw .9cqw;font-size:1.5cqw;font-weight:900;color:var(--royal-ivory,#F2E9E4);margin-bottom:.6cqw}
 #dlgText{font-size:1.45cqw;line-height:1.55;min-height:2.4em;font-weight:600}
 #dlgHint{font-size:.95cqw;color:var(--royal-gold,#F2C244);text-align:right;margin-top:.4cqw}
