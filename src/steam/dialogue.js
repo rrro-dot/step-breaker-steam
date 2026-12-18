@@ -224,18 +224,12 @@ export function initSteamDialogue({ stageData, stageIndex = 0, dialogues = null,
     else if (phase === 'choices' && (e.key === '1' || e.key === '2')) choose(Number(e.key) - 1);
     else if (e.key === 'Enter' || e.key === ' ') advance();
   }, true);
-  // Boss-clear hook: claim the clear for stages this layer holds dialogue
-  // for (all boss stages, placeholder data included).
-  window.addEventListener('steam:boss-cleared', (e) => {
-    if (!e.detail || !registry.has(e.detail.stageIndex)) return;
-    if (open(true, false, e.detail.stageIndex)) e.preventDefault();
-  });
-  // [대화창 직행] skip (flow layer, reachedDialogue stages only): same
-  // no-Esc rules as a boss-clear dialogue; outcome goes to the flow layer.
+  // 13-state flow: dialogue opens on BOSS_REACHED (before any fight),
+  // requested by the flow layer. Boss-clear no longer opens dialogue.
   window.addEventListener('steam:open-dialogue', (e) => {
     if (!e.detail || !registry.has(e.detail.stageIndex)) return;
     if (ov.classList.contains('open')) return;
-    open(true, true, e.detail.stageIndex);
+    open(true, false, e.detail.stageIndex);
   });
 
   return { open, close, dialogueStages: [...registry.keys()].sort((a, b) => a - b) };

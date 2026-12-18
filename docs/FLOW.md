@@ -115,3 +115,27 @@ Electron 파일 세이브로 교체할 때 어댑터만 바꾸면 된다):
   구조 필드를 제거했다(대사 문구 자체는 변경 없음).
 - 좌측 18행 탑 목록 상시 노출 제거: 스테이지 점프는 로비 스테이지 선택과
   `F9` 디버그 서랍으로만 유지한다.
+
+## 13-State pipeline (2026-12-18)
+
+`INTRO_MOVIE → TITLE → MAIN_MENU → PROLOGUE → CHAPTER_INTRO →
+STAGE_CLIMB → BOSS_REACHED → DIALOGUE → (quiz) ALLY_JOIN /
+(action 3·6·9) BOSS_FIGHT → ALLY_JOIN → next CHAPTER_INTRO …
+chapter 9 → EPILOGUE → CREDITS → MAIN_MENU`
+
+- INTRO_MOVIE: `<video>` slot (`window.__STEAM_INTRO_MOVIE__`) or
+  placeholder animatic; any key/click skips to TITLE (PRESS ANY KEY).
+- MAIN_MENU: NEW GAME / CONTINUE (progress only) / CHAPTER SELECT /
+  OPTIONS (endless, gallery, settings).
+- CHAPTER_INTRO: `STAGE n START!` slam; entry saves
+  `maxReachedChapter` (localStorage `sb_steam_save_v1`, with
+  `clearedChapters[]`; old saves migrated in `src/steam/save.js`).
+- X-1/X-2 split kept behind `SPLIT_CHAPTER_STAGES` in
+  `src/steam/flow.js` (PRELUDE_CLEAR/NEXT_CHAPTER substates).
+- BOSS_REACHED: center large boss reveal, then DIALOGUE opens with
+  the reveal kept. Quiz correct → ALLY_JOIN; action correct →
+  BOSS_FIGHT (`steam:start-boss-fight`); wrong/defeat → BAD_END.
+- BAD_END restarts the chapter from CHAPTER_INTRO 0F. The dialogue
+  direct-jump is abolished.
+- CHAPTER SELECT replays chapters `1..maxReachedChapter`; later
+  chapters show LOCKED.

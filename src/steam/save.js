@@ -26,6 +26,8 @@ export function defaultSave() {
     infiniteUnlocked: false,
     lightningUnlockBannerSeen: false,
     metaUnlocks: [], // A안: permanent chapter-clear skills only (e.g. lightning_dash)
+    maxReachedChapter: 0, // 1..9, set on CHAPTER_INTRO entry
+    clearedChapters: [], // chapters whose boss stage was cleared
   };
 }
 
@@ -74,6 +76,29 @@ export function sanitizeSave(raw) {
   ];
   for (const [id, earned] of derived) {
     if (earned && !base.metaUnlocks.includes(id)) base.metaUnlocks.push(id);
+  }
+  // Chapter progress (13-state flow): derive from cleared substages for
+  // saves that predate these fields; never shrink stored values.
+  const storedMax = Math.floor(Number(raw.maxReachedChapter));
+  const derivedMax = base.highestClearedStage > 0
+    ? Math.min(9, Math.floor(base.highestClearedStage / 2) + 1) : 0;
+  base.maxReachedChapter = Math.max(0, Math.min(9,
+    Number.isFinite(storedMax) ? storedMax : 0, derivedMax,
+    base.infiniteUnlocked && base.highestClearedStage >= STAGE_SCHEMA ? 9 : 0));
+  const cleared = new Set();
+  if (Array.isArray(raw.clearedChapters)) {
+    for (const v of raw.clearedChapters) {
+      const n = Math.floor(Number(v));
+      if (n >= 1 && n <= 9) cleared.add(n);
+    }
+  }
+  for (let c = 1; c <= 9; c++) {
+    if (base.highestClearedStage >= c * 2) cleared.add(c);
+  }
+  base.clearedChapters = [...cleared].sort((a, b) => a - b);
+  if (base.clearedChapters.length) {
+    base.maxReachedChapter = Math.max(base.maxReachedChapter,
+      Math.min(9, Math.max(...base.clearedChapters) + (base.clearedChapters.includes(9) ? 0 : 1)));
   }
   return base;
 }

@@ -117,9 +117,8 @@ function steamOnBossCleared() {
   if (stageIndex < 0 || stageIndex >= STEAM_STAGE_TARGETS.length) return false;
   const bossFloor = STEAM_STAGE_TARGETS.slice(0, stageIndex + 1).reduce((a, n) => a + n, 0);
   if (S.floor !== bossFloor) return false;
-  const claimed = !window.dispatchEvent(new CustomEvent('steam:boss-cleared',
-    { cancelable: true, detail: { stageIndex, floor: S.floor } }));
-  if (claimed) steamPendingBossClear = true;
+  window.dispatchEvent(new CustomEvent('steam:boss-cleared',
+    { detail: { stageIndex, floor: S.floor } }));
   return true; // story boss floor: shell owns the transition, never a shop
 }
 
@@ -316,28 +315,42 @@ function steamNextApproachSteps() {
 // caller; short meet cut-in via the shell, then the clear is offered to
 // the dialogue layer exactly like an action-boss clear, so VICTORY_TALK /
 // BAD_END / dialogue-direct / ALLY_JOIN all reuse the existing paths.
-function steamOnQuizBossReached(stageIndex) {
+function steamOnBossReached(stageIndex) {
   S.steamHardStop = true; S.autoMove.remaining = 0; // assist path bypasses target-reached
   steamQuizPendingStage = stageIndex;
-  advanceBossFloor();
   heroHop.snap(S.player.x, S.player.y);
+  const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[stageIndex];
   if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     window.dispatchEvent(new CustomEvent('steam:boss-reached',
-      { detail: { stageIndex, floor: S.floor, bossType: 'quiz' } }));
+      { detail: { stageIndex, floor: S.floor, bossType: (p && p.bossType) || 'quiz' } }));
   }
   steamLastBroadcastFloor = -1; steamBroadcastFloor();
-  const reachedFloor = S.floor;
-  setTimeout(() => {
-    if (steamQuizPendingStage !== stageIndex || S.floor !== reachedFloor
-        || !S.steamHardStop || steamEndlessMode) return; // restarted meanwhile
-    steamOnBossCleared();
-  }, 650);
+}
+// Dialogue answered correctly on an action boss: shell asks the engine
+// to start the 3-button fight now (13-state: DIALOGUE -> BOSS_FIGHT).
+function steamStartBossFight(stageIndex) {
+  if (!steamStoryActive() || steamQuizPendingStage !== stageIndex) return;
+  steamQuizPendingStage = -1;
+  S.steamHardStop = false;
+  if (S.paused) togglePause();
+  const cfg = steamBossConfigForFloor(S.floor);
+  const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[stageIndex];
+  const type = cfg ? cfg.patternKey : getBossTypeForFloor(S.floor);
+  advanceBossFloor();
+  ensureStairs();
+  if (cfg) {
+    startBossStage(type, cfg.patternTier || 0,
+      { hp: cfg.hp, timeLimitSec: cfg.timeLimitSec, introDur: 1.1,
+        actionTier: (p && p.actionTier) || 0 });
+  } else {
+    startBossStage(type);
+  }
 }
 function steamStartBossAtFloor(floor) {
   const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[steamStageIdx];
-  if (steamStoryActive() && p && p.type === 'boss' && p.bossType === 'quiz'
+  if (steamStoryActive() && p && p.type === 'boss'
       && floor === steamBossFloorForStage(steamStageIdx)) {
-    steamOnQuizBossReached(steamStageIdx);
+    steamOnBossReached(steamStageIdx);
     return;
   }
   const cfg = steamBossConfigForFloor(floor);
@@ -1871,6 +1884,7 @@ function steamBroadcastFloor() {
   window.dispatchEvent(new CustomEvent('steam:floor-changed',
     { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor, stageIndex,
                 progressFloor, targetFloor, combo: S.combo, state: S.state,
+                nextDir: (S.stairs[S.floor + 1] && S.stairs[S.floor + 1].dirFromPrev) || 0,
                 endless: steamEndlessMode, skinKey: steamSkinKey() } }));
 }
 if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
@@ -1880,10 +1894,11 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     steamLastAbilityTick = -99;
     steamBroadcastAbility();
   });
+  window.addEventListener('steam:start-boss-fight', (e) => {
+    if (e.detail) steamStartBossFight(e.detail.stageIndex);
+  });
   window.addEventListener('steam:dialogue-closed', (e) => {
-    steamQuizPendingStage = -1;
-    if (!steamPendingBossClear) return; // manual (T/button) dialogue
-    steamPendingBossClear = false;
+    if (!e.detail || !e.detail.correct) steamQuizPendingStage = -1;
     // Correct: the shell flow layer starts the next stage directly (no
     // reward shop in the story loop). Wrong: 'steam:wrong-choice' follows
     // immediately and runs the knockback death.

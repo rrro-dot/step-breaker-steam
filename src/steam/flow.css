@@ -81,3 +81,21 @@
 
 #flowSceneBanner.join{background:#241640;border-top:3px solid #FF4D6D;border-bottom:3px solid #FF4D6D}
 #flowSceneBanner.join .scene-kicker{color:#FF4D6D}
+
+/* 13-state additions */
+.flow-press-any{font-size:2cqw;font-weight:1000;letter-spacing:.3em;color:var(--royal-gold,#F2C244);margin-top:2cqw}
+.flow-movie-figure{font-size:10cqw;line-height:1.1}
+.flow-movie-video{max-width:70cqw;max-height:60cqh;display:none}
+.flow-movie-video[src]{display:block}
+.flow-chapter-grid{grid-template-columns:repeat(3,1fr);min-width:48cqw}
+.flow-credits-roll{white-space:pre-line;font-size:1.5cqw;font-weight:800;line-height:2;
+  animation:creditsRoll 8s linear}
+@keyframes creditsRoll{from{transform:translateY(6cqw)}to{transform:translateY(-2cqw)}}
+#flowBossReveal{position:absolute;left:50%;top:8%;transform:translateX(-50%);z-index:40;
+  display:none;text-align:center;pointer-events:none;color:var(--royal-ivory,#F2E9E4);
+  font-family:var(--font-ui,sans-serif)}
+#flowBossReveal.open{display:block;animation:sceneIn .25s ease-out}
+#flowBossReveal .reveal-figure{font-size:16cqw;line-height:1;
+  text-shadow:.5cqw .5cqw 0 #000,0 0 4cqw var(--royal-purple,#8C3BFF)}
+#flowBossReveal .reveal-name{font-size:3.4cqw;font-weight:1000;text-shadow:.3cqw .3cqw 0 #000}
+#flowBossReveal .reveal-role{font-size:1.5cqw;font-weight:900;color:var(--royal-gold,#F2C244)}
