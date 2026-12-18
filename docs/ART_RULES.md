@@ -7,18 +7,28 @@
 
 제미니 방 ART_RULES.md Section 1~2가 원본. 이 저장소에서는 아직 옮기지 않았다.
 
-### 글로벌 키 컬러 — A안 (Royal Crimson), 2026-12-18 확정
+### 글로벌 키 컬러 — C안 (Dark Fantasy Purple), 2026-12-18 확정
 
-| 역할 | 색상 | 이름 |
+> A안(Royal Crimson: `#16121C` / `#D92B3A` / `#F2C94C` / `#F5EFE6`)은
+> 폐기한다. 헬테이커 느낌이 강해 C안으로 전면 변경했다.
+
+#### GLOBAL COLOR IDENTITY
+
+| 색상 | 이름 | 역할 |
 |---|---|---|
-| Deep Black | `#16121C` | 배경·외곽선 기준 |
-| Royal Crimson | `#D92B3A` | 메인 액센트 |
-| Royal Gold | `#F2C94C` | 보조 액센트 |
-| Warm Ivory | `#F5EFE6` | 밝은 면·텍스트 기준 |
+| `#181326` | Obsidian Dark | 외곽선·어둠·그림자 |
+| `#8C3BFF` | Royal Purple | 핵심 복식·마법·귀족 정체성 |
+| `#FF4D6D` | Ruby Magenta | 포인트·피버·눈동자·핵심 리액션 |
+| `#F2E9E4` | Cream Ivory | 하이라이트·머리카락·텍스트 |
+
+- Master Pixel Palette는 `tools/palette_master_32.json`으로 고정한다.
+  모든 도트 에셋은 이 팔레트 기준으로 양자화한다.
 
 - 도트 생성 프롬프트에는 위 4색을 그대로 명시한다.
-- 32색 마스터 팔레트 전체는 `tools/palette_master_32.json`의 `colors`에
-  저장한다(키 컬러 4색은 `keyColors`에도 기록).
+- 마스터 팔레트 전체는 `tools/palette_master_32.json`의 `colors`에
+  저장한다(키 컬러 4색은 `key_colors`에도 기록).
+- 주의: 현재 `colors`는 이름과 달리 **33색**이다(ruby_magenta 그룹이
+  5색). 임의로 빼지 않았으니 32색으로 줄일지 결정이 필요하다.
 
 ## Section 3 · Layer 2 (도트 플레이필드) — 2026-12-18 확정
 
@@ -49,9 +59,9 @@
    셀 경계 초과 시 클램프하지 않고 `ValueError`로 중단.
    마젠타 제거 → 알파 이진화 순서 유지.
 4. **마스터 팔레트 락 + 커밋 게이트 (`tools/quantize_sprites.py`)**:
-   `tools/palette_master_32.json` 기준 양자화. 키 컬러 4색은 A안
-   (Royal Crimson)으로 확정됐다(Section 1 참조). 32색 전체(`colors`)가
-   채워지기 전까지 양자화는 중단된다.
+   `tools/palette_master_32.json` 기준 양자화. 키 컬러 4색은 C안
+   (Dark Fantasy Purple)으로 확정됐다(Section 1 참조). `colors`는
+   현재 33색이다.
 
 ### 3.3 우선순위
 

@@ -2,8 +2,8 @@
 //
 // Core stays theme-neutral: on a story boss clear the engine dispatches a
 // cancelable neutral event, 'steam:boss-cleared' ({stageIndex, floor}).
-// This layer claims the clear (preventDefault + open) only when stageIndex
-// matches the stage it holds dialogue for; otherwise it stays silent and
+// This layer claims the clear (preventDefault + open) only when it holds
+// dialogue for that stageIndex; otherwise it stays silent and
 // the engine opens the reward shop immediately. On close it dispatches
 // 'steam:dialogue-closed' ({bossId, stageIndex, correct}); a wrong answer
 // then also dispatches 'steam:wrong-choice' for the knockback death.
@@ -33,7 +33,17 @@ const STRINGS = {
         choiceHint: '↑↓ / W·S: select · Enter / Space: confirm', wrongReason: 'Wrong answer! Launched by the boss!' },
 };
 
-export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', companionSlot = 0, knockbackMult = 1 } = {}) {
+export function initSteamDialogue({ stageData, stageIndex = 0, dialogues = null,
+    getCurrentStageIndex = null, locale = 'ko', companionSlot = null, knockbackMult = 1 } = {}) {
+  // Multi-stage registry: `dialogues` maps stageIndex -> dialogue data
+  // (object or Map). The legacy single stageData/stageIndex pair still works.
+  const registry = new Map();
+  if (dialogues instanceof Map) {
+    for (const [k, v] of dialogues) if (v) registry.set(Number(k), v);
+  } else if (dialogues && typeof dialogues === 'object') {
+    for (const [k, v] of Object.entries(dialogues)) if (v) registry.set(Number(k), v);
+  }
+  if (stageData && !registry.has(stageIndex)) registry.set(stageIndex, stageData);
   // boss.knockbackMult from stages.json; may be a function so the current
   // stage's value is read at answer time.
   const resolveKnockbackMult = () => {
@@ -41,10 +51,12 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
     return (Number.isFinite(v) && v > 0) ? v : 1;
   };
   const stage = document.getElementById('stage');
-  if (!stage || !stageData || document.getElementById('dlgOverlay')) return null;
+  if (!stage || registry.size === 0 || document.getElementById('dlgOverlay')) return null;
   const S = STRINGS[locale] || STRINGS.ko;
   const pick = (obj) => (obj && (obj[locale] || obj.ko || obj.en)) || '';
-  const bossName = pick(stageData.name);
+  let currentStageIndex = registry.has(stageIndex) ? stageIndex : [...registry.keys()][0];
+  let currentData = registry.get(currentStageIndex);
+  const bossName = () => pick(currentData.name);
 
   const btn = document.createElement('button');
   btn.id = 'dlgDemoBtn'; btn.type = 'button'; btn.textContent = S.button;
@@ -70,7 +82,7 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
   const nameEl = $('dlgName'), textEl = $('dlgText'), choicesEl = $('dlgChoices');
   const fly = $('dlgFly'), stamp = $('dlgStamp'), toast = $('dlgToast'), hint = $('dlgHint');
   stamp.textContent = S.stamp;
-  toast.textContent = S.toast(bossName);
+  toast.textContent = S.toast(bossName());
 
   let idx = 0, phase = 'lines', wePaused = false, lastCorrect = false, selectedIdx = 0;
   let autoOpened = false; // boss-clear dialogue: no Esc escape, must answer
@@ -84,7 +96,7 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
     [0, 1].forEach((i) => $(`dlgChoice${i}`).classList.toggle('selected', i === selectedIdx));
   }
   function showLine(line) {
-    nameEl.textContent = line.speaker === 'hero' ? S.hero : bossName;
+    nameEl.textContent = line.speaker === 'hero' ? S.hero : bossName();
     textEl.textContent = pick(line);
     setExpr(line.expr);
   }
@@ -97,7 +109,14 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
     if (!on) wePaused = false;
   }
   let directOpened = false; // [대화창 직행] skip: flow handles the outcome
-  function open(auto = false, direct = false) {
+  function open(auto = false, direct = false, atStageIndex = null) {
+    const wanted = atStageIndex === null || atStageIndex === undefined
+      ? (typeof getCurrentStageIndex === 'function' ? getCurrentStageIndex() : currentStageIndex)
+      : atStageIndex;
+    if (!registry.has(wanted)) return false;
+    currentStageIndex = wanted;
+    currentData = registry.get(wanted);
+    toast.textContent = S.toast(bossName());
     autoOpened = !!auto;
     directOpened = !!direct;
     idx = 0; phase = 'lines'; lastCorrect = false;
@@ -109,10 +128,11 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
     if (go) go.classList.add('hidden');
     hint.textContent = autoOpened ? S.hintAuto : S.hint;
     pauseGame(true);
-    showLine(stageData.lines[0]);
+    showLine(currentData.lines[0]);
     // Flow layer records reachedDialogue on first VICTORY_TALK entry.
     window.dispatchEvent(new CustomEvent('steam:dialogue-opened',
-      { detail: { bossId: stageData.bossId, stageIndex, auto: autoOpened, direct: directOpened } }));
+      { detail: { bossId: currentData.bossId, stageIndex: currentStageIndex, auto: autoOpened, direct: directOpened } }));
+    return true;
   }
   function close() {
     if (!ov.classList.contains('open')) return;
@@ -120,7 +140,7 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
     setExpr('normal');
     pauseGame(false);
     window.dispatchEvent(new CustomEvent('steam:dialogue-closed',
-      { detail: { bossId: stageData.bossId, stageIndex, correct: lastCorrect,
+      { detail: { bossId: currentData.bossId, stageIndex: currentStageIndex, correct: lastCorrect,
                   auto: autoOpened, direct: directOpened } }));
     autoOpened = false;
     directOpened = false;
@@ -128,12 +148,12 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
   function next() {
     if (phase !== 'lines') return;
     idx += 1;
-    if (idx < stageData.lines.length) { showLine(stageData.lines[idx]); return; }
+    if (idx < currentData.lines.length) { showLine(currentData.lines[idx]); return; }
     phase = 'choices';
-    nameEl.textContent = bossName;
+    nameEl.textContent = bossName();
     textEl.textContent = S.ask;
     hint.textContent = S.choiceHint;
-    stageData.choices.forEach((c, i) => { $(`dlgChoice${i}`).textContent = `${i + 1}. ${pick(c)}`; });
+    currentData.choices.forEach((c, i) => { $(`dlgChoice${i}`).textContent = `${i + 1}. ${pick(c)}`; });
     selectedIdx = 0;
     updateChoiceHighlight();
     choicesEl.classList.add('open');
@@ -142,15 +162,15 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
     if (phase !== 'choices') return;
     phase = 'result';
     choicesEl.classList.remove('open');
-    const choice = stageData.choices[i];
+    const choice = currentData.choices[i];
     lastCorrect = !!choice.correct;
     showLine(choice.reply);
     if (lastCorrect) {
       toast.classList.add('go');
-      const comp = document.querySelectorAll('.comp')[companionSlot];
+      const comp = document.querySelectorAll('.comp')[companionSlot === null ? currentStageIndex : companionSlot];
       if (comp) {
-        comp.textContent = bossName.slice(0, 1);
-        comp.style.background = '#E5B84B'; comp.style.color = '#14121D'; comp.style.borderStyle = 'solid';
+        comp.textContent = bossName().slice(0, 1);
+        comp.style.background = '#F2C244'; comp.style.color = '#181326'; comp.style.borderStyle = 'solid';
       }
       hint.textContent = S.closeHint;
     } else {
@@ -168,7 +188,7 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
       // existing comic knockback death via a neutral event (see game.js).
       close();
       window.dispatchEvent(new CustomEvent('steam:wrong-choice',
-        { detail: { bossId: stageData.bossId, reason: S.wrongReason,
+        { detail: { bossId: currentData.bossId, reason: S.wrongReason,
                     knockbackMult: resolveKnockbackMult() } }));
     }
   }
@@ -206,17 +226,16 @@ export function initSteamDialogue({ stageData, stageIndex = 0, locale = 'ko', co
   // dialogue for. Any other stageIndex (dialogue not written yet) leaves
   // the event unclaimed so the engine opens the reward shop right away.
   window.addEventListener('steam:boss-cleared', (e) => {
-    if (!e.detail || e.detail.stageIndex !== stageIndex) return;
-    open(true);
-    e.preventDefault();
+    if (!e.detail || !registry.has(e.detail.stageIndex)) return;
+    if (open(true, false, e.detail.stageIndex)) e.preventDefault();
   });
   // [대화창 직행] skip (flow layer, reachedDialogue stages only): same
   // no-Esc rules as a boss-clear dialogue; outcome goes to the flow layer.
   window.addEventListener('steam:open-dialogue', (e) => {
-    if (!e.detail || e.detail.stageIndex !== stageIndex) return;
+    if (!e.detail || !registry.has(e.detail.stageIndex)) return;
     if (ov.classList.contains('open')) return;
-    open(true, true);
+    open(true, true, e.detail.stageIndex);
   });
 
-  return { open, close };
+  return { open, close, dialogueStages: [...registry.keys()].sort((a, b) => a - b) };
 }

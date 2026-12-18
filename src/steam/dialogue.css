@@ -1,22 +1,22 @@
 /* Steam boss dialogue layer (CENTERED_WINGS DOM overlay, Royal Tower palette).
    Theme data lives in src/themes/royal_tower/. Palette vars are defined in
    steam.html :root; fallbacks keep this file usable standalone. */
-#dlgDemoBtn{position:absolute;right:22%;top:2.7cqw;z-index:60;background:var(--royal-crimson,#C92A42);color:var(--royal-ivory,#F6F1E7);border:2px solid var(--royal-gold,#E5B84B);border-radius:.7cqw;padding:.55cqw 1cqw;font-size:1cqw;font-weight:900;cursor:pointer;box-shadow:0 .4cqw 1.2cqw rgba(0,0,0,.4)}
-#dlgOverlay{position:absolute;inset:0;z-index:70;display:none;background:linear-gradient(180deg,rgba(20,18,29,.18) 0%,rgba(20,18,29,.55) 62%,rgba(20,18,29,.9) 100%)}
+#dlgDemoBtn{position:absolute;right:22%;top:2.7cqw;z-index:60;background:var(--royal-crimson,#FF4D6D);color:var(--royal-ivory,#F2E9E4);border:2px solid var(--royal-gold,#F2C244);border-radius:.7cqw;padding:.55cqw 1cqw;font-size:1cqw;font-weight:900;cursor:pointer;box-shadow:0 .4cqw 1.2cqw rgba(0,0,0,.4)}
+#dlgOverlay{position:absolute;inset:0;z-index:70;display:none;background:linear-gradient(180deg,rgba(24,19,38,.18) 0%,rgba(24,19,38,.55) 62%,rgba(24,19,38,.9) 100%)}
 #dlgOverlay.open{display:block}
-#dlgBox{position:absolute;left:17%;right:17%;bottom:3.5%;background:rgba(20,18,29,.95);border:3px solid var(--royal-gold,#E5B84B);border-radius:1.1cqw;padding:1.4cqw 1.8cqw;color:var(--royal-ivory,#F6F1E7);box-shadow:8px 8px 0 rgba(0,0,0,.55)}
-#dlgName{display:inline-block;background:var(--royal-crimson,#C92A42);border:2px solid var(--royal-gold,#E5B84B);padding:.15cqw .9cqw;font-size:1.5cqw;font-weight:900;color:var(--royal-ivory,#F6F1E7);margin-bottom:.6cqw}
+#dlgBox{position:absolute;left:17%;right:17%;bottom:3.5%;background:rgba(24,19,38,.95);border:3px solid var(--royal-gold,#F2C244);border-radius:1.1cqw;padding:1.4cqw 1.8cqw;color:var(--royal-ivory,#F2E9E4);box-shadow:8px 8px 0 rgba(0,0,0,.55)}
+#dlgName{display:inline-block;background:var(--royal-crimson,#FF4D6D);border:2px solid var(--royal-gold,#F2C244);padding:.15cqw .9cqw;font-size:1.5cqw;font-weight:900;color:var(--royal-ivory,#F2E9E4);margin-bottom:.6cqw}
 #dlgText{font-size:1.45cqw;line-height:1.55;min-height:2.4em;font-weight:600}
-#dlgHint{font-size:.95cqw;color:var(--royal-gold,#E5B84B);text-align:right;margin-top:.4cqw}
+#dlgHint{font-size:.95cqw;color:var(--royal-gold,#F2C244);text-align:right;margin-top:.4cqw}
 #dlgChoices{display:none;flex-direction:column;gap:.7cqw;margin-top:1cqw}
 #dlgChoices.open{display:flex}
-.dlg-choice{text-align:left;background:#1d192b;color:var(--royal-ivory,#F6F1E7);border:3px solid rgba(246,241,231,.35);border-radius:.9cqw;padding:.9cqw 1.2cqw;font-size:1.35cqw;font-weight:800;cursor:pointer;transition:transform .08s ease}
-.dlg-choice:hover,.dlg-choice.selected{background:var(--royal-crimson,#C92A42);border-color:var(--royal-gold,#E5B84B);transform:translateX(.4cqw);box-shadow:4px 4px 0 rgba(0,0,0,.55)}
+.dlg-choice{text-align:left;background:#2B1F3D;color:var(--royal-ivory,#F2E9E4);border:3px solid rgba(242,233,228,.35);border-radius:.9cqw;padding:.9cqw 1.2cqw;font-size:1.35cqw;font-weight:800;cursor:pointer;transition:transform .08s ease}
+.dlg-choice:hover,.dlg-choice.selected{background:var(--royal-crimson,#FF4D6D);border-color:var(--royal-gold,#F2C244);transform:translateX(.4cqw);box-shadow:4px 4px 0 rgba(0,0,0,.55)}
 #dlgFly{position:absolute;left:44%;top:52%;font-size:4.5cqw;z-index:75;display:none;pointer-events:none}
 #dlgFly.go{display:block;animation:dlgFly 1.15s cubic-bezier(.2,.7,.3,1) forwards}
 @keyframes dlgFly{0%{transform:translate(0,0) rotate(0)}35%{transform:translate(22cqw,-16cqw) rotate(340deg)}100%{transform:translate(46cqw,10cqw) rotate(720deg);opacity:.15}}
-#dlgStamp{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%) rotate(-12deg) scale(2.4);z-index:76;display:none;color:var(--royal-crimson,#C92A42);border:.45cqw solid var(--royal-crimson,#C92A42);border-radius:.8cqw;padding:.2cqw 1.6cqw;font-size:4.2cqw;font-weight:1000;letter-spacing:.1em;background:rgba(246,241,231,.1);pointer-events:none}
+#dlgStamp{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%) rotate(-12deg) scale(2.4);z-index:76;display:none;color:var(--royal-crimson,#FF4D6D);border:.45cqw solid var(--royal-crimson,#FF4D6D);border-radius:.8cqw;padding:.2cqw 1.6cqw;font-size:4.2cqw;font-weight:1000;letter-spacing:.1em;background:rgba(242,233,228,.1);pointer-events:none}
 #dlgStamp.go{display:block;animation:dlgStamp .35s ease-out forwards}
 @keyframes dlgStamp{to{transform:translate(-50%,-50%) rotate(-12deg) scale(1)}}
-#dlgToast{position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:76;display:none;background:var(--royal-gold,#E5B84B);color:var(--royal-black,#14121D);font-size:1.5cqw;font-weight:1000;border-radius:999px;padding:.8cqw 1.8cqw;box-shadow:0 .6cqw 2cqw rgba(0,0,0,.45)}
+#dlgToast{position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:76;display:none;background:var(--royal-gold,#F2C244);color:var(--royal-black,#181326);font-size:1.5cqw;font-weight:1000;border-radius:999px;padding:.8cqw 1.8cqw;box-shadow:0 .6cqw 2cqw rgba(0,0,0,.45)}
 #dlgToast.go{display:block}

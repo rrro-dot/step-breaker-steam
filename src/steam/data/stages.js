@@ -12,10 +12,12 @@ export const STAGES_DATA = {
     "enabledAfterStage": 9
   },
   "palette": {
-    "black": "#14121D",
-    "crimson": "#C92A42",
-    "gold": "#E5B84B",
-    "ivory": "#F6F1E7"
+    "black": "#181326",
+    "purple": "#8C3BFF",
+    "ruby": "#FF4D6D",
+    "crimson": "#FF4D6D",
+    "gold": "#F2C244",
+    "ivory": "#F2E9E4"
   },
   "schemaVersion": "1.0.0",
   "stages": [

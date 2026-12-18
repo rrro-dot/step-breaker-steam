@@ -1,1 +1,97 @@
-{"chroma_key_forbidden":"#FF00FF","colors":["#16121C","#2A2438","#5C5470","#A69EB8","#F5EFE6","#FFFDF8","#6E1423","#A31D2D","#D92B3A","#FF5C6A","#6B471C","#B37D24","#F2C94C","#FFF0A6","#9E5D53","#D4907B","#F2BBA2","#FFE0CF","#2B193D","#4F2D6B","#8259A8","#C4A6E0","#1C2A44","#3B5B82","#4EC3E0","#B5F2FF","#3D2522","#6E493F","#A87C68","#D6B59C","#1F7A5A","#5CE0A8"],"groups":{"crimson_key":["#6E1423","#A31D2D","#D92B3A","#FF5C6A"],"emerald_accent":["#1F7A5A","#5CE0A8"],"gold_key":["#6B471C","#B37D24","#F2C94C","#FFF0A6"],"ink_and_neutral":["#16121C","#2A2438","#5C5470","#A69EB8","#F5EFE6","#FFFDF8"],"royal_purple_bg":["#2B193D","#4F2D6B","#8259A8","#C4A6E0"],"skin_tones":["#9E5D53","#D4907B","#F2BBA2","#FFE0CF"],"steel_and_lightning":["#1C2A44","#3B5B82","#4EC3E0","#B5F2FF"],"stone_and_wood_stairs":["#3D2522","#6E493F","#A87C68","#D6B59C"]},"key_colors":["#16121C","#D92B3A","#F2C94C","#F5EFE6"],"name":"step_breaker_steam_royal_crimson_32","version":"1.0"}
+{
+  "name": "step_breaker_steam_dark_fantasy_purple_32",
+  "version": "1.0",
+  "key_colors": [
+    "#181326",
+    "#8C3BFF",
+    "#FF4D6D",
+    "#F2E9E4"
+  ],
+  "chroma_key_forbidden": "#FF00FF",
+  "colors": [
+    "#181326",
+    "#2B1F3D",
+    "#4B3766",
+    "#7D649E",
+    "#B8A3D4",
+    "#F2E9E4",
+    "#3D1066",
+    "#621B9E",
+    "#8C3BFF",
+    "#B273FF",
+    "#660B21",
+    "#9E1335",
+    "#D9214B",
+    "#FF4D6D",
+    "#FF859D",
+    "#6B4F1A",
+    "#B38722",
+    "#F2C244",
+    "#FFE785",
+    "#9E6359",
+    "#D49488",
+    "#F2BFB4",
+    "#FFE6E0",
+    "#122338",
+    "#254266",
+    "#3D6699",
+    "#70A1D4",
+    "#261C1A",
+    "#4D3631",
+    "#805B52",
+    "#B3877D",
+    "#1B5C43",
+    "#3BD996"
+  ],
+  "groups": {
+    "obsidian_ink": [
+      "#181326",
+      "#2B1F3D",
+      "#4B3766",
+      "#7D649E",
+      "#B8A3D4",
+      "#F2E9E4"
+    ],
+    "royal_purple": [
+      "#3D1066",
+      "#621B9E",
+      "#8C3BFF",
+      "#B273FF"
+    ],
+    "ruby_magenta": [
+      "#660B21",
+      "#9E1335",
+      "#D9214B",
+      "#FF4D6D",
+      "#FF859D"
+    ],
+    "royal_gold": [
+      "#6B4F1A",
+      "#B38722",
+      "#F2C244",
+      "#FFE785"
+    ],
+    "skin_tones": [
+      "#9E6359",
+      "#D49488",
+      "#F2BFB4",
+      "#FFE6E0"
+    ],
+    "magic_and_shadow": [
+      "#122338",
+      "#254266",
+      "#3D6699",
+      "#70A1D4"
+    ],
+    "castle_stone_wood": [
+      "#261C1A",
+      "#4D3631",
+      "#805B52",
+      "#B3877D"
+    ],
+    "emerald_poison": [
+      "#1B5C43",
+      "#3BD996"
+    ]
+  }
+}

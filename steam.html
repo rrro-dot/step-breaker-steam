@@ -385,8 +385,8 @@
 
 /* ===== STEAM shell — Royal Tower, 가로 640×360 (ART_RULES Layer 2 v1, 구 CENTERED_WINGS 폐기) ===== */
 :root{
-  --royal-black:#14121D; --royal-panel:#1d192b;
-  --royal-ivory:#F6F1E7; --royal-gold:#E5B84B; --royal-crimson:#C92A42;
+  --royal-black:#181326; --royal-panel:#2B1F3D; --royal-purple:#8C3BFF; --royal-ruby:#FF4D6D;
+  --royal-ivory:#F2E9E4; --royal-gold:#F2C244; --royal-crimson:#FF4D6D;
   --beat-duration:0.46875s; /* 128 BPM; hud.js setBeatBpm() overrides per track */
   --font-ui:"Pretendard","SUIT","Noto Sans SC",system-ui,sans-serif;
   --font-display:"Black Han Sans","Pretendard",system-ui,sans-serif;
@@ -406,9 +406,9 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 
 /* --- left wing: stage HUD + small prince portrait (bottom) --- */
 .wing-left{position:absolute;left:0;top:0;bottom:0;width:21%;z-index:5;pointer-events:none;overflow:hidden;display:flex;flex-direction:column;padding:2.6cqw 1cqw 0; /* top padding clears the canvas gauge */
-  background:linear-gradient(90deg,rgba(20,18,29,.88) 0%,rgba(20,18,29,.72) 78%,rgba(20,18,29,0) 100%),
-             radial-gradient(120% 90% at 30% 15%,rgba(201,42,66,.28) 0%,transparent 55%),
-             radial-gradient(90% 70% at 50% 100%,rgba(229,184,75,.16) 0%,transparent 60%);}
+  background:linear-gradient(90deg,rgba(24,19,38,.88) 0%,rgba(24,19,38,.72) 78%,rgba(24,19,38,0) 100%),
+             radial-gradient(120% 90% at 30% 15%,rgba(140,59,255,.30) 0%,transparent 55%),
+             radial-gradient(90% 70% at 50% 100%,rgba(242,194,68,.16) 0%,transparent 60%);}
 .hud-card{background:var(--royal-panel);border:3px solid var(--royal-gold);box-shadow:4px 4px 0 #000;
   padding:.55cqw .8cqw;margin-bottom:.6cqw;position:relative;z-index:3;white-space:nowrap;}
 .stage-badge{display:flex;align-items:baseline;gap:.8cqw;}
@@ -418,20 +418,20 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .stat-value{font-family:var(--font-pixel);color:var(--royal-gold);font-size:1.3cqw;}
 .tower{display:flex;flex-direction:column;gap:.24cqw;margin-bottom:.6cqw;position:relative;z-index:3;}
 .tower .row{display:flex;align-items:center;gap:.5cqw;font-size:.88cqw;padding:.22cqw .5cqw;white-space:nowrap;
-  background:rgba(246,241,231,.05);color:#9a92b8;border:1px solid transparent;}
+  background:rgba(242,233,228,.05);color:#9a92b8;border:1px solid transparent;}
 .tower .row .dot{width:1.15cqw;height:1.15cqw;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
   font-size:.8cqw;font-weight:900;background:#372b56;color:#cfc2f2;}
 .tower .row .row-code{font-family:var(--font-pixel);color:var(--royal-gold);}
 .tower .row .row-zone{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .tower .row .row-target{font-family:var(--font-pixel);}
-.tower .row.now{background:rgba(201,42,66,.22);color:var(--royal-ivory);border-color:var(--royal-crimson);}
+.tower .row.now{background:rgba(140,59,255,.25);color:var(--royal-ivory);border-color:var(--royal-purple);}
 .tower .row.now .dot{background:var(--royal-crimson);color:var(--royal-ivory);}
 .tower .row.done{color:#6f6591;}
 .tower .row.done .dot{background:var(--royal-gold);color:var(--royal-black);}
 .prince-wrap{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative;z-index:2;min-height:0;}
 #princePortrait{max-height:78%;max-width:68%;object-fit:contain;filter:drop-shadow(6px 6px 0 #000);} /* wing 대비 ~45% 높이 (HUD/탑 목록 제외 영역) */
 .char-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
-  border:2px dashed rgba(229,184,75,.55);background:rgba(29,25,43,.65);color:#9a92b8;text-align:center;}
+  border:2px dashed rgba(242,194,68,.55);background:rgba(43,31,61,.65);color:#9a92b8;text-align:center;}
 .prince-placeholder{width:52%;aspect-ratio:3/4;max-height:78%;padding-bottom:.8cqw;}
 .char-placeholder .silhouette{line-height:1;filter:grayscale(1) brightness(.55);}
 .prince-placeholder .silhouette{font-size:6.5cqw;}
@@ -439,11 +439,11 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .char-tag{margin:.5cqw 0 .9cqw;padding:.28cqw .8cqw;background:var(--royal-crimson);border:2px solid var(--royal-ivory);
   font-weight:800;font-size:.92cqw;box-shadow:3px 3px 0 #000;white-space:nowrap;}
 .clues{position:absolute;left:1cqw;top:29.5cqw;z-index:3;display:flex;gap:.5cqw;flex-wrap:wrap;max-width:85%;}
-.clue{background:rgba(20,18,29,.8);border:1px solid rgba(229,184,75,.6);color:var(--royal-gold);font-size:.9cqw;padding:.35cqw .7cqw;border-radius:999px;}
+.clue{background:rgba(24,19,38,.8);border:1px solid rgba(242,194,68,.6);color:var(--royal-gold);font-size:.9cqw;padding:.35cqw .7cqw;border-radius:999px;}
 .clue.got{background:var(--royal-gold);color:var(--royal-black);font-weight:800;border-color:var(--royal-gold);}
 
 /* --- central playfield: existing game DOM ids live here (unchanged) --- */
-.workspace{position:absolute;inset:0;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;background:#0B0B14;overflow:hidden;box-shadow:0 0 0 2px rgba(229,184,75,.35),0 0 4cqw rgba(0,0,0,.6);z-index:4;}
+.workspace{position:absolute;inset:0;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;background:#0B0B14;overflow:hidden;box-shadow:0 0 0 2px rgba(242,194,68,.35),0 0 4cqw rgba(0,0,0,.6);z-index:4;}
 .cabinet{flex:none;} .wing-utils{pointer-events:auto;}
 .viewport-wrap{width:100%;height:100%;}
 #controlsRow{display:none !important;} /* touch controls replaced by keyboard + right-wing hints */
@@ -460,9 +460,9 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 
 /* --- right wing: tall boss standing (full height) + overlays --- */
 .wing-right{position:absolute;right:0;top:0;bottom:0;width:21%;z-index:5;pointer-events:none;overflow:hidden;
-  background:linear-gradient(270deg,rgba(20,18,29,.92) 0%,rgba(20,18,29,.78) 78%,rgba(20,18,29,0) 100%),
-             radial-gradient(110% 85% at 75% 30%,rgba(201,42,66,.3) 0%,transparent 55%),
-             radial-gradient(80% 60% at 50% 100%,rgba(229,184,75,.14) 0%,transparent 60%);}
+  background:linear-gradient(270deg,rgba(24,19,38,.92) 0%,rgba(24,19,38,.78) 78%,rgba(24,19,38,0) 100%),
+             radial-gradient(110% 85% at 75% 30%,rgba(255,77,109,.3) 0%,transparent 55%),
+             radial-gradient(80% 60% at 50% 100%,rgba(242,194,68,.14) 0%,transparent 60%);}
 .boss-header{position:absolute;right:1cqw;top:2.6cqw;z-index:3;text-align:right;white-space:nowrap;}
 .boss-role{display:inline-block;padding:.25cqw .8cqw;background:var(--royal-black);border:2px solid var(--royal-crimson);
   color:var(--royal-gold);font-size:1cqw;font-weight:700;}
@@ -473,18 +473,18 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .boss-placeholder .silhouette{font-size:13cqw;}
 .boss-wrap[data-expr="angry"] .silhouette{filter:grayscale(1) brightness(.5) sepia(1) hue-rotate(-45deg) saturate(3);}
 .boss-wrap[data-expr="love"] .silhouette{filter:grayscale(1) brightness(.65) sepia(1) hue-rotate(300deg) saturate(2);}
-.wing-panel{position:absolute;left:1cqw;right:1cqw;z-index:3;background:rgba(20,18,29,.82);border:2px solid rgba(229,184,75,.5);
+.wing-panel{position:absolute;left:1cqw;right:1cqw;z-index:3;background:rgba(24,19,38,.82);border:2px solid rgba(242,194,68,.5);
   padding:.6cqw .8cqw;}
 .companions-panel{bottom:21.5%;}
 .companions-panel h3{font-size:.95cqw;color:#b9aed6;letter-spacing:.12em;margin-bottom:.5cqw;}
 .companions{display:flex;gap:.35cqw;flex-wrap:wrap;}
 .comp{width:2.35cqw;height:2.35cqw;border-radius:.6cqw;display:flex;align-items:center;justify-content:center;
-  font-size:1.1cqw;font-weight:900;background:rgba(246,241,231,.07);color:#5f518c;border:1px dashed rgba(246,241,231,.2);}
+  font-size:1.1cqw;font-weight:900;background:rgba(242,233,228,.07);color:#5f518c;border:1px dashed rgba(242,233,228,.2);}
 .controls-hint{bottom:7.5%;font-size:.88cqw;color:#b9aed6;line-height:1.75;white-space:nowrap;overflow:hidden;}
 .controls-hint b{color:var(--royal-ivory);background:#372b56;border-radius:.35cqw;padding:.05cqw .5cqw;}
 .wing-utils{position:absolute;left:1cqw;right:1cqw;bottom:1.2cqw;z-index:3;display:flex;gap:.45cqw;}
 .wing-utils .util-btn{flex:1;min-width:0;font-size:.8cqw;padding:.5cqw .2cqw;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  background:var(--royal-panel);color:var(--royal-ivory);border:2px solid rgba(229,184,75,.55);}
+  background:var(--royal-panel);color:var(--royal-ivory);border:2px solid rgba(242,194,68,.55);}
 .wing-utils .util-btn:hover{border-color:var(--royal-gold);color:#fff;}
 .steam-hidden{display:none !important;} /* top bar + dev/balance panel: ids kept for game.js, not shown */
 
