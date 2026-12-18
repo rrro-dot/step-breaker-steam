@@ -167,7 +167,9 @@ export function initSteamDialogue({ stageData, stageIndex = 0, dialogues = null,
     showLine(choice.reply);
     if (lastCorrect) {
       toast.classList.add('go');
-      const comp = document.querySelectorAll('.comp')[companionSlot === null ? currentStageIndex : companionSlot];
+      const slot = companionSlot !== null ? companionSlot
+        : (currentData.chapter ? currentData.chapter - 1 : currentStageIndex);
+      const comp = document.querySelectorAll('.comp')[slot];
       if (comp) {
         comp.textContent = bossName().slice(0, 1);
         comp.style.background = '#F2C244'; comp.style.color = '#181326'; comp.style.borderStyle = 'solid';
@@ -193,11 +195,11 @@ export function initSteamDialogue({ stageData, stageIndex = 0, dialogues = null,
     }
   }
 
-  btn.addEventListener('click', (e) => { e.stopPropagation(); open(); });
+  btn.addEventListener('click', (e) => { e.stopPropagation(); btn.blur(); open(); });
   ov.addEventListener('click', advance);
   [0, 1].forEach((i) => {
     const el = $(`dlgChoice${i}`);
-    el.addEventListener('click', (e) => { e.stopPropagation(); choose(i); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); el.blur(); choose(i); });
     el.addEventListener('mouseenter', () => {
       if (phase === 'choices') { selectedIdx = i; updateChoiceHighlight(); }
     });
@@ -222,9 +224,8 @@ export function initSteamDialogue({ stageData, stageIndex = 0, dialogues = null,
     else if (phase === 'choices' && (e.key === '1' || e.key === '2')) choose(Number(e.key) - 1);
     else if (e.key === 'Enter' || e.key === ' ') advance();
   }, true);
-  // Boss-clear hook: claim the clear only for the stage this layer holds
-  // dialogue for. Any other stageIndex (dialogue not written yet) leaves
-  // the event unclaimed so the engine opens the reward shop right away.
+  // Boss-clear hook: claim the clear for stages this layer holds dialogue
+  // for (all boss stages, placeholder data included).
   window.addEventListener('steam:boss-cleared', (e) => {
     if (!e.detail || !registry.has(e.detail.stageIndex)) return;
     if (open(true, false, e.detail.stageIndex)) e.preventDefault();

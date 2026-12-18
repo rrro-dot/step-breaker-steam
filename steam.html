@@ -756,6 +756,9 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
   const { initSteamFlow } = await import('./src/steam/flow.js');
   const { default: stage1 } = await import('./src/themes/royal_tower/dialogues.stage1.js');
   const { default: stage2 } = await import('./src/themes/royal_tower/dialogues.stage2.js');
+  // Chapters 3-9: PLACEHOLDER dialogue data (structure test only; real
+  // lines are written by the user in Gemini and replace this file).
+  const { default: placeholder } = await import('./src/themes/royal_tower/dialogues.placeholder.js');
   const { default: flowText } = await import('./src/themes/royal_tower/flowText.js');
   // Locale: ?lang=zh-CN / ?lang=en (default ko). ?dev=1 unlocks all stages
   // and endless mode for testing.
@@ -763,18 +766,21 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
   const lang = params.get('lang');
   const locale = ['ko','zh-CN','en'].includes(lang) ? lang : 'ko';
   const hud = initSteamHud({ locale });
-  const dialogue = initSteamDialogue({ dialogues: { 0: stage1, 1: stage2 }, locale,
+  // Dialogue registry keyed by boss-stage index (1-2=1, 2-2=3, ..., 9-2=17).
+  const dialogues = { 1: stage1, 3: stage2 };
+  for (let ch = 3; ch <= 9; ch++) dialogues[ch * 2 - 1] = placeholder[ch];
+  const dialogue = initSteamDialogue({ dialogues, locale,
     getCurrentStageIndex: () => {
-      const s = hud && hud.getCurrentStage();
-      return s ? s.stageNum - 1 : 0;
+      const i = hud && hud.getCurrentStageIndex();
+      return (typeof i === 'number' && i >= 0) ? i : 1;
     },
     knockbackMult: () => {
       const s = hud && hud.getCurrentStage();
       return s && s.boss ? s.boss.knockbackMult : 1;
     } });
-  // Scene state machine (title/intro/climb/boss/talk/endings). Stages with
-  // dialogue data come from the dialogue registry; the rest skip
-  // VICTORY_TALK to the shop.
+  // Scene state machine (title/intro/climb/prelude taunt/boss/talk/endings).
+  // Every boss stage has dialogue data (placeholder for chapters 3-9), so
+  // the loop never detours to a shop.
   initSteamFlow({ locale, flowText,
     dialogueStages: dialogue ? dialogue.dialogueStages : [0],
     dev: params.get('dev') === '1' });

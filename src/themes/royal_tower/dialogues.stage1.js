@@ -2,6 +2,7 @@
 // Regenerate when the JSON changes: keep both in sync.
 export default {
   "bossId": "rabi",
+  "chapter": 1,
   "choices": [
     {
       "correct": true,

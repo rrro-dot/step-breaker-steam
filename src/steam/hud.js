@@ -104,10 +104,22 @@ export function initSteamHud({ locale = 'ko' } = {}) {
   }
 
   let forceEndless = false; // shell endless mode runs the 100F cycle from 0F
+  let hintIndex = -1; // engine's current stage index (boundary disambiguation)
   function render(floor) {
-    const at = forceEndless
+    let at = forceEndless
       ? { index: STAGES.length, stage: null, progress: floor, endless: true }
       : stageAtFloor(floor);
+    // A stage that just started sits on the previous stage's target floor,
+    // which stageAtFloor attributes to the previous stage. The engine's
+    // stage index hint wins when the floor is inside that stage's span.
+    if (!at.endless && hintIndex > at.index && hintIndex < STAGES.length) {
+      const start = STAGES.slice(0, hintIndex).reduce((a, x) => a + x.targetFloors, 0);
+      if (floor === start) {
+        at = { index: hintIndex, stage: STAGES[hintIndex], startFloor: start,
+               bossFloor: start + STAGES[hintIndex].targetFloors,
+               progress: floor - start, endless: false };
+      }
+    }
     bindStage(at);
     if (at.endless) {
       codeEl.textContent = '∞';
@@ -162,7 +174,10 @@ export function initSteamHud({ locale = 'ko' } = {}) {
     if (at.endless) { resetFails(); return; }
     if (at.index === failStage) failCount += 1;
     else { failStage = at.index; failCount = 1; }
-    const need = (at.stage.gimmicks && at.stage.gimmicks.assistAfterFails) || Infinity;
+    // Assist jumps straight to a boss fight: boss stages only.
+    const need = at.stage.type === 'boss'
+      ? ((at.stage.gimmicks && at.stage.gimmicks.assistAfterFails) || Infinity)
+      : Infinity;
     if (assistBtn) assistBtn.classList.toggle('hidden', failCount < need);
   });
 
@@ -170,6 +185,9 @@ export function initSteamHud({ locale = 'ko' } = {}) {
   window.addEventListener('steam:floor-changed', (e) => {
     const floor = e.detail && Number(e.detail.floor);
     forceEndless = !!(e.detail && e.detail.endless);
+    if (e.detail && Number.isFinite(e.detail.stageIndex)) {
+      hintIndex = e.detail.stageIndex;
+    }
     if (Number.isFinite(floor)) render(floor);
   });
 
@@ -177,6 +195,7 @@ export function initSteamHud({ locale = 'ko' } = {}) {
     render,
     setBeatBpm,
     getCurrentStage: () => currentStage,
+    getCurrentStageIndex: () => boundIndex,
     getFailState: () => ({ failStage, failCount }),
   };
 }

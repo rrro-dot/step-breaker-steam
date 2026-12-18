@@ -2,7 +2,7 @@
   "infiniteMode": {
     "bossCycleFloors": 100,
     "defaultBpm": 132,
-    "enabledAfterStage": 9
+    "enabledAfterStage": 18
   },
   "palette": {
     "black": "#181326",
@@ -12,15 +12,14 @@
     "purple": "#8C3BFF",
     "ruby": "#FF4D6D"
   },
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "2.0.0",
   "stages": [
     {
       "audio": {
         "bgmKey": "bgm_climb_early",
-        "bpm": 124
+        "bpm": 122
       },
       "boss": {
-        "approachSteps": 5,
         "assets": {
           "angry": "./assets/steam_waifu/1f_rabi_angry.png",
           "flustered": "./assets/steam_waifu/1f_rabi_flustered.png",
@@ -45,25 +44,35 @@
         },
         "timeLimitSec": 12
       },
+      "bossId": "rabi_maid",
+      "chapter": 1,
       "difficulty": {
         "carpetRate": 0.15,
-        "crackedRate": 0.04,
-        "enemy1HitRate": 0.14,
+        "crackedRate": 0.028,
+        "enemy1HitRate": 0.119,
         "enemy2HitRate": 0.0,
-        "enemyChainRate": 0.05,
-        "gaugeDrainMult": 0.85,
-        "turnRate": 0.34
+        "enemyChainRate": 0.035,
+        "gaugeDrainMult": 0.782,
+        "turnRate": 0.32
       },
-      "floorCode": "1F",
+      "floorCode": "1-1",
       "gimmicks": {
         "assistAfterFails": 3,
         "barrageMode": false,
         "darknessMode": false
       },
-      "id": "stage_1",
+      "id": "1-1",
+      "lightningUnlocked": false,
       "stageNum": 1,
-      "targetFloors": 35,
+      "subStage": 1,
+      "targetFloors": 20,
+      "taunt": {
+        "en": "Your Highness?! No running on the stairs! And your milk?!",
+        "ko": "도련님?! 계단에서 뛰시면 안 돼요! 우유는요, 우유!",
+        "zh-CN": "殿下？！不能在楼梯上跑！牛奶呢，牛奶！"
+      },
       "themeZone": "zone1_hall",
+      "type": "prelude",
       "zoneName": {
         "en": "Gate & Guestroom",
         "ko": "성문 · 객실",
@@ -73,10 +82,70 @@
     {
       "audio": {
         "bgmKey": "bgm_climb_early",
-        "bpm": 126
+        "bpm": 124
       },
       "boss": {
-        "approachSteps": 5,
+        "assets": {
+          "angry": "./assets/steam_waifu/1f_rabi_angry.png",
+          "flustered": "./assets/steam_waifu/1f_rabi_flustered.png",
+          "idle": "./assets/steam_waifu/1f_rabi_idle.png",
+          "tease": "./assets/steam_waifu/1f_rabi_tease.png"
+        },
+        "dialogueId": "dlg_1f_rabi",
+        "hp": 17,
+        "id": "rabi_maid",
+        "knockbackMult": 1.1,
+        "name": {
+          "en": "Rabi",
+          "ko": "라비",
+          "zh-CN": "拉比"
+        },
+        "patternKey": "gold_toad",
+        "patternTier": 0,
+        "role": {
+          "en": "Apprentice Maid · Rabbit",
+          "ko": "수습 메이드 · 토끼 수인",
+          "zh-CN": "见习女仆·兔耳"
+        },
+        "timeLimitSec": 12
+      },
+      "bossId": "rabi_maid",
+      "carpetOffset": 5,
+      "chapter": 1,
+      "difficulty": {
+        "carpetRate": 0.15,
+        "crackedRate": 0.04,
+        "enemy1HitRate": 0.14,
+        "enemy2HitRate": 0.0,
+        "enemyChainRate": 0.05,
+        "gaugeDrainMult": 0.85,
+        "turnRate": 0.34
+      },
+      "floorCode": "1-2",
+      "gimmicks": {
+        "assistAfterFails": 3,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "1-2",
+      "lightningUnlocked": true,
+      "stageNum": 1,
+      "subStage": 2,
+      "targetFloors": 30,
+      "themeZone": "zone1_hall",
+      "type": "boss",
+      "zoneName": {
+        "en": "Gate & Guestroom",
+        "ko": "성문 · 객실",
+        "zh-CN": "城门·客房"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_climb_early",
+        "bpm": 124
+      },
+      "boss": {
         "assets": {
           "angry": "./assets/steam_waifu/2f_chef_angry.png",
           "flustered": "./assets/steam_waifu/2f_chef_flustered.png",
@@ -101,25 +170,35 @@
         },
         "timeLimitSec": 11
       },
+      "bossId": "oni_chef",
+      "chapter": 2,
       "difficulty": {
         "carpetRate": 0.12,
-        "crackedRate": 0.06,
-        "enemy1HitRate": 0.22,
-        "enemy2HitRate": 0.03,
-        "enemyChainRate": 0.22,
-        "gaugeDrainMult": 0.95,
-        "turnRate": 0.38
+        "crackedRate": 0.042,
+        "enemy1HitRate": 0.187,
+        "enemy2HitRate": 0.021,
+        "enemyChainRate": 0.154,
+        "gaugeDrainMult": 0.874,
+        "turnRate": 0.36
       },
-      "floorCode": "2F",
+      "floorCode": "2-1",
       "gimmicks": {
         "assistAfterFails": 3,
         "barrageMode": false,
         "darknessMode": false
       },
-      "id": "stage_2",
+      "id": "2-1",
+      "lightningUnlocked": true,
       "stageNum": 2,
-      "targetFloors": 50,
+      "subStage": 1,
+      "targetFloors": 22,
+      "taunt": {
+        "en": "Kid! Sit. In my hall, you eat before you climb.",
+        "ko": "막내! 앉아. 내 연회장에서는 먹고 나서 올라가는 거다.",
+        "zh-CN": "小家伙！坐下。在我的宴会厅，先吃饭，再上楼。"
+      },
       "themeZone": "zone1_hall",
+      "type": "prelude",
       "zoneName": {
         "en": "Grand Banquet Hall",
         "ko": "대연회장",
@@ -129,10 +208,70 @@
     {
       "audio": {
         "bgmKey": "bgm_climb_early",
-        "bpm": 128
+        "bpm": 126
       },
       "boss": {
-        "approachSteps": 6,
+        "assets": {
+          "angry": "./assets/steam_waifu/2f_chef_angry.png",
+          "flustered": "./assets/steam_waifu/2f_chef_flustered.png",
+          "idle": "./assets/steam_waifu/2f_chef_idle.png",
+          "tease": "./assets/steam_waifu/2f_chef_tease.png"
+        },
+        "dialogueId": "dlg_2f_chef",
+        "hp": 30,
+        "id": "oni_chef",
+        "knockbackMult": 1.35,
+        "name": {
+          "en": "Kagura",
+          "ko": "카구라",
+          "zh-CN": "神乐"
+        },
+        "patternKey": "iron_giant",
+        "patternTier": 0,
+        "role": {
+          "en": "Royal Chef · Oni",
+          "ko": "왕실 요리사 · 오니",
+          "zh-CN": "王室主厨·鬼族"
+        },
+        "timeLimitSec": 11
+      },
+      "bossId": "oni_chef",
+      "carpetOffset": 5,
+      "chapter": 2,
+      "difficulty": {
+        "carpetRate": 0.12,
+        "crackedRate": 0.06,
+        "enemy1HitRate": 0.22,
+        "enemy2HitRate": 0.03,
+        "enemyChainRate": 0.22,
+        "gaugeDrainMult": 0.95,
+        "turnRate": 0.38
+      },
+      "floorCode": "2-2",
+      "gimmicks": {
+        "assistAfterFails": 3,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "2-2",
+      "lightningUnlocked": true,
+      "stageNum": 2,
+      "subStage": 2,
+      "targetFloors": 34,
+      "themeZone": "zone1_hall",
+      "type": "boss",
+      "zoneName": {
+        "en": "Grand Banquet Hall",
+        "ko": "대연회장",
+        "zh-CN": "大宴会厅"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_climb_early",
+        "bpm": 126
+      },
+      "boss": {
         "assets": {
           "angry": "./assets/steam_waifu/3f_knight_angry.png",
           "flustered": "./assets/steam_waifu/3f_knight_flustered.png",
@@ -158,25 +297,35 @@
         },
         "timeLimitSec": 14
       },
+      "bossId": "elf_knight",
+      "chapter": 3,
       "difficulty": {
         "carpetRate": 0.08,
-        "crackedRate": 0.1,
-        "enemy1HitRate": 0.16,
-        "enemy2HitRate": 0.16,
-        "enemyChainRate": 0.12,
-        "gaugeDrainMult": 1.0,
-        "turnRate": 0.42
+        "crackedRate": 0.07,
+        "enemy1HitRate": 0.136,
+        "enemy2HitRate": 0.112,
+        "enemyChainRate": 0.084,
+        "gaugeDrainMult": 0.92,
+        "turnRate": 0.4
       },
-      "floorCode": "3F",
+      "floorCode": "3-1",
       "gimmicks": {
         "assistAfterFails": 4,
         "barrageMode": false,
         "darknessMode": false
       },
-      "id": "stage_3",
+      "id": "3-1",
+      "lightningUnlocked": true,
       "stageNum": 3,
-      "targetFloors": 60,
+      "subStage": 1,
+      "targetFloors": 24,
+      "taunt": {
+        "en": "[PLACEHOLDER] Sylvia's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 실비아의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 希尔维亚的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone2_tower",
+      "type": "prelude",
       "zoneName": {
         "en": "Barracks Corridor",
         "ko": "병영 · 회랑",
@@ -186,10 +335,71 @@
     {
       "audio": {
         "bgmKey": "bgm_climb_early",
-        "bpm": 126
+        "bpm": 128
       },
       "boss": {
-        "approachSteps": 6,
+        "assets": {
+          "angry": "./assets/steam_waifu/3f_knight_angry.png",
+          "flustered": "./assets/steam_waifu/3f_knight_flustered.png",
+          "idle": "./assets/steam_waifu/3f_knight_idle.png",
+          "parody": "./assets/steam_waifu/3f_knight_kukoro.png",
+          "tease": "./assets/steam_waifu/3f_knight_tease.png"
+        },
+        "dialogueId": "dlg_3f_knight",
+        "hp": 26,
+        "id": "elf_knight",
+        "knockbackMult": 1.25,
+        "name": {
+          "en": "Sylvia",
+          "ko": "실비아",
+          "zh-CN": "希尔维亚"
+        },
+        "patternKey": "slime_king",
+        "patternTier": 0,
+        "role": {
+          "en": "Royal Guard · Elf",
+          "ko": "왕실 근위기사 · 엘프",
+          "zh-CN": "王室近卫骑士·精灵"
+        },
+        "timeLimitSec": 14
+      },
+      "bossId": "elf_knight",
+      "carpetOffset": 6,
+      "chapter": 3,
+      "difficulty": {
+        "carpetRate": 0.08,
+        "crackedRate": 0.1,
+        "enemy1HitRate": 0.16,
+        "enemy2HitRate": 0.16,
+        "enemyChainRate": 0.12,
+        "gaugeDrainMult": 1.0,
+        "turnRate": 0.42
+      },
+      "floorCode": "3-2",
+      "gimmicks": {
+        "assistAfterFails": 4,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "3-2",
+      "lightningUnlocked": true,
+      "stageNum": 3,
+      "subStage": 2,
+      "targetFloors": 38,
+      "themeZone": "zone2_tower",
+      "type": "boss",
+      "zoneName": {
+        "en": "Barracks Corridor",
+        "ko": "병영 · 회랑",
+        "zh-CN": "兵营·回廊"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_climb_early",
+        "bpm": 124
+      },
+      "boss": {
         "assets": {
           "angry": "./assets/steam_waifu/4f_mage_angry.png",
           "flustered": "./assets/steam_waifu/4f_mage_flustered.png",
@@ -214,6 +424,74 @@
         },
         "timeLimitSec": 12
       },
+      "bossId": "demon_mage",
+      "chapter": 4,
+      "difficulty": {
+        "carpetRate": 0.05,
+        "crackedRate": 0.084,
+        "enemy1HitRate": 0.153,
+        "enemy2HitRate": 0.084,
+        "enemyChainRate": 0.098,
+        "gaugeDrainMult": 0.966,
+        "turnRate": 0.42
+      },
+      "floorCode": "4-1",
+      "gimmicks": {
+        "assistAfterFails": 4,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "4-1",
+      "lightningUnlocked": true,
+      "stageNum": 4,
+      "subStage": 1,
+      "targetFloors": 26,
+      "taunt": {
+        "en": "[PLACEHOLDER] Nox's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 녹스의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 诺克斯的挑衅台词——待Gemini撰写"
+      },
+      "themeZone": "zone2_tower",
+      "type": "prelude",
+      "zoneName": {
+        "en": "Arcane Spire",
+        "ko": "마탑 · 서고",
+        "zh-CN": "魔塔·书库"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_climb_early",
+        "bpm": 126
+      },
+      "boss": {
+        "assets": {
+          "angry": "./assets/steam_waifu/4f_mage_angry.png",
+          "flustered": "./assets/steam_waifu/4f_mage_flustered.png",
+          "idle": "./assets/steam_waifu/4f_mage_idle.png",
+          "tease": "./assets/steam_waifu/4f_mage_tease.png"
+        },
+        "dialogueId": "dlg_4f_mage",
+        "hp": 24,
+        "id": "demon_mage",
+        "knockbackMult": 1.2,
+        "name": {
+          "en": "Nox",
+          "ko": "녹스",
+          "zh-CN": "诺克斯"
+        },
+        "patternKey": "bomb_lord",
+        "patternTier": 0,
+        "role": {
+          "en": "Royal Mage · Demon",
+          "ko": "왕실 마법사 · 마족",
+          "zh-CN": "王室魔法师·魔族"
+        },
+        "timeLimitSec": 12
+      },
+      "bossId": "demon_mage",
+      "carpetOffset": 6,
+      "chapter": 4,
       "difficulty": {
         "carpetRate": 0.05,
         "crackedRate": 0.12,
@@ -223,16 +501,19 @@
         "gaugeDrainMult": 1.05,
         "turnRate": 0.44
       },
-      "floorCode": "4F",
+      "floorCode": "4-2",
       "gimmicks": {
         "assistAfterFails": 4,
         "barrageMode": false,
         "darknessMode": true
       },
-      "id": "stage_4",
+      "id": "4-2",
+      "lightningUnlocked": true,
       "stageNum": 4,
-      "targetFloors": 70,
+      "subStage": 2,
+      "targetFloors": 42,
       "themeZone": "zone2_tower",
+      "type": "boss",
       "zoneName": {
         "en": "Arcane Spire",
         "ko": "마탑 · 서고",
@@ -242,10 +523,9 @@
     {
       "audio": {
         "bgmKey": "bgm_climb_late",
-        "bpm": 132
+        "bpm": 130
       },
       "boss": {
-        "approachSteps": 6,
         "assets": {
           "angry": "./assets/steam_waifu/5f_headmaid_angry.png",
           "flustered": "./assets/steam_waifu/5f_headmaid_flustered.png",
@@ -271,25 +551,35 @@
         },
         "timeLimitSec": 12
       },
+      "bossId": "vamp_headmaid",
+      "chapter": 5,
       "difficulty": {
         "carpetRate": 0.1,
-        "crackedRate": 0.28,
-        "enemy1HitRate": 0.18,
-        "enemy2HitRate": 0.14,
-        "enemyChainRate": 0.16,
-        "gaugeDrainMult": 1.15,
-        "turnRate": 0.46
+        "crackedRate": 0.196,
+        "enemy1HitRate": 0.153,
+        "enemy2HitRate": 0.098,
+        "enemyChainRate": 0.112,
+        "gaugeDrainMult": 1.058,
+        "turnRate": 0.44
       },
-      "floorCode": "5F",
+      "floorCode": "5-1",
       "gimmicks": {
         "assistAfterFails": 4,
         "barrageMode": false,
         "darknessMode": false
       },
-      "id": "stage_5",
+      "id": "5-1",
+      "lightningUnlocked": true,
       "stageNum": 5,
-      "targetFloors": 80,
+      "subStage": 1,
+      "targetFloors": 28,
+      "taunt": {
+        "en": "[PLACEHOLDER] Camilla's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 카밀라의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 卡米拉的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone3_sanctum",
+      "type": "prelude",
       "zoneName": {
         "en": "Executive Office",
         "ko": "집무실",
@@ -299,10 +589,71 @@
     {
       "audio": {
         "bgmKey": "bgm_climb_late",
-        "bpm": 134
+        "bpm": 132
       },
       "boss": {
-        "approachSteps": 7,
+        "assets": {
+          "angry": "./assets/steam_waifu/5f_headmaid_angry.png",
+          "flustered": "./assets/steam_waifu/5f_headmaid_flustered.png",
+          "idle": "./assets/steam_waifu/5f_headmaid_idle.png",
+          "parody": "./assets/steam_waifu/5f_headmaid_slamdunk.png",
+          "tease": "./assets/steam_waifu/5f_headmaid_tease.png"
+        },
+        "dialogueId": "dlg_5f_headmaid",
+        "hp": 34,
+        "id": "vamp_headmaid",
+        "knockbackMult": 1.4,
+        "name": {
+          "en": "Camilla",
+          "ko": "카밀라",
+          "zh-CN": "卡米拉"
+        },
+        "patternKey": "gold_toad",
+        "patternTier": 1,
+        "role": {
+          "en": "Head Maid · Vampire",
+          "ko": "메이드장 · 뱀파이어",
+          "zh-CN": "女仆长·吸血鬼"
+        },
+        "timeLimitSec": 12
+      },
+      "bossId": "vamp_headmaid",
+      "carpetOffset": 6,
+      "chapter": 5,
+      "difficulty": {
+        "carpetRate": 0.1,
+        "crackedRate": 0.28,
+        "enemy1HitRate": 0.18,
+        "enemy2HitRate": 0.14,
+        "enemyChainRate": 0.16,
+        "gaugeDrainMult": 1.15,
+        "turnRate": 0.46
+      },
+      "floorCode": "5-2",
+      "gimmicks": {
+        "assistAfterFails": 4,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "5-2",
+      "lightningUnlocked": true,
+      "stageNum": 5,
+      "subStage": 2,
+      "targetFloors": 46,
+      "themeZone": "zone3_sanctum",
+      "type": "boss",
+      "zoneName": {
+        "en": "Executive Office",
+        "ko": "집무실",
+        "zh-CN": "执务室"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_climb_late",
+        "bpm": 132
+      },
+      "boss": {
         "assets": {
           "angry": "./assets/steam_waifu/6f_gumiho_angry.png",
           "flustered": "./assets/steam_waifu/6f_gumiho_flustered.png",
@@ -327,25 +678,35 @@
         },
         "timeLimitSec": 14
       },
+      "bossId": "gumiho_sister2",
+      "chapter": 6,
       "difficulty": {
         "carpetRate": 0.08,
-        "crackedRate": 0.18,
-        "enemy1HitRate": 0.2,
-        "enemy2HitRate": 0.15,
-        "enemyChainRate": 0.18,
-        "gaugeDrainMult": 1.2,
-        "turnRate": 0.62
+        "crackedRate": 0.126,
+        "enemy1HitRate": 0.17,
+        "enemy2HitRate": 0.105,
+        "enemyChainRate": 0.126,
+        "gaugeDrainMult": 1.104,
+        "turnRate": 0.6
       },
-      "floorCode": "6F",
+      "floorCode": "6-1",
       "gimmicks": {
         "assistAfterFails": 4,
         "barrageMode": false,
         "darknessMode": false
       },
-      "id": "stage_6",
+      "id": "6-1",
+      "lightningUnlocked": true,
       "stageNum": 6,
-      "targetFloors": 90,
+      "subStage": 1,
+      "targetFloors": 30,
+      "taunt": {
+        "en": "[PLACEHOLDER] Seolhwa's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 설화의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 雪华的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone3_sanctum",
+      "type": "prelude",
       "zoneName": {
         "en": "Intelligence Chamber",
         "ko": "첩보실",
@@ -355,10 +716,70 @@
     {
       "audio": {
         "bgmKey": "bgm_climb_late",
-        "bpm": 136
+        "bpm": 134
       },
       "boss": {
-        "approachSteps": 7,
+        "assets": {
+          "angry": "./assets/steam_waifu/6f_gumiho_angry.png",
+          "flustered": "./assets/steam_waifu/6f_gumiho_flustered.png",
+          "idle": "./assets/steam_waifu/6f_gumiho_idle.png",
+          "tease": "./assets/steam_waifu/6f_gumiho_tease.png"
+        },
+        "dialogueId": "dlg_6f_gumiho",
+        "hp": 34,
+        "id": "gumiho_sister2",
+        "knockbackMult": 1.35,
+        "name": {
+          "en": "Seolhwa",
+          "ko": "설화",
+          "zh-CN": "雪华"
+        },
+        "patternKey": "slime_king",
+        "patternTier": 1,
+        "role": {
+          "en": "2nd Half-Sister · Nine-Tails",
+          "ko": "배다른 둘째 누나 · 구미호",
+          "zh-CN": "异母二姐·九尾狐"
+        },
+        "timeLimitSec": 14
+      },
+      "bossId": "gumiho_sister2",
+      "carpetOffset": 7,
+      "chapter": 6,
+      "difficulty": {
+        "carpetRate": 0.08,
+        "crackedRate": 0.18,
+        "enemy1HitRate": 0.2,
+        "enemy2HitRate": 0.15,
+        "enemyChainRate": 0.18,
+        "gaugeDrainMult": 1.2,
+        "turnRate": 0.62
+      },
+      "floorCode": "6-2",
+      "gimmicks": {
+        "assistAfterFails": 4,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "6-2",
+      "lightningUnlocked": true,
+      "stageNum": 6,
+      "subStage": 2,
+      "targetFloors": 50,
+      "themeZone": "zone3_sanctum",
+      "type": "boss",
+      "zoneName": {
+        "en": "Intelligence Chamber",
+        "ko": "첩보실",
+        "zh-CN": "谍报室"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_climb_late",
+        "bpm": 134
+      },
+      "boss": {
         "assets": {
           "angry": "./assets/steam_waifu/7f_dragon_angry.png",
           "flustered": "./assets/steam_waifu/7f_dragon_flustered.png",
@@ -383,25 +804,35 @@
         },
         "timeLimitSec": 11
       },
+      "bossId": "dragon_sister1",
+      "chapter": 7,
       "difficulty": {
         "carpetRate": 0.1,
-        "crackedRate": 0.24,
-        "enemy1HitRate": 0.18,
-        "enemy2HitRate": 0.24,
-        "enemyChainRate": 0.22,
-        "gaugeDrainMult": 1.28,
-        "turnRate": 0.52
+        "crackedRate": 0.168,
+        "enemy1HitRate": 0.153,
+        "enemy2HitRate": 0.168,
+        "enemyChainRate": 0.154,
+        "gaugeDrainMult": 1.178,
+        "turnRate": 0.5
       },
-      "floorCode": "7F",
+      "floorCode": "7-1",
       "gimmicks": {
         "assistAfterFails": 5,
         "barrageMode": false,
         "darknessMode": false
       },
-      "id": "stage_7",
+      "id": "7-1",
+      "lightningUnlocked": true,
       "stageNum": 7,
-      "targetFloors": 100,
+      "subStage": 1,
+      "targetFloors": 33,
+      "taunt": {
+        "en": "[PLACEHOLDER] Valkyria's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 발키리아의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 瓦尔基里娅的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone3_sanctum",
+      "type": "prelude",
       "zoneName": {
         "en": "Inner Sanctum",
         "ko": "내전",
@@ -411,10 +842,70 @@
     {
       "audio": {
         "bgmKey": "bgm_climb_late",
-        "bpm": 138
+        "bpm": 136
       },
       "boss": {
-        "approachSteps": 8,
+        "assets": {
+          "angry": "./assets/steam_waifu/7f_dragon_angry.png",
+          "flustered": "./assets/steam_waifu/7f_dragon_flustered.png",
+          "idle": "./assets/steam_waifu/7f_dragon_idle.png",
+          "tease": "./assets/steam_waifu/7f_dragon_tease.png"
+        },
+        "dialogueId": "dlg_7f_dragon",
+        "hp": 42,
+        "id": "dragon_sister1",
+        "knockbackMult": 1.5,
+        "name": {
+          "en": "Valkyria",
+          "ko": "발키리아",
+          "zh-CN": "瓦尔基里娅"
+        },
+        "patternKey": "iron_giant",
+        "patternTier": 1,
+        "role": {
+          "en": "1st Half-Sister · Dragon",
+          "ko": "배다른 첫째 누나 · 용족",
+          "zh-CN": "异母大姐·龙族"
+        },
+        "timeLimitSec": 11
+      },
+      "bossId": "dragon_sister1",
+      "carpetOffset": 7,
+      "chapter": 7,
+      "difficulty": {
+        "carpetRate": 0.1,
+        "crackedRate": 0.24,
+        "enemy1HitRate": 0.18,
+        "enemy2HitRate": 0.24,
+        "enemyChainRate": 0.22,
+        "gaugeDrainMult": 1.28,
+        "turnRate": 0.52
+      },
+      "floorCode": "7-2",
+      "gimmicks": {
+        "assistAfterFails": 5,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "7-2",
+      "lightningUnlocked": true,
+      "stageNum": 7,
+      "subStage": 2,
+      "targetFloors": 54,
+      "themeZone": "zone3_sanctum",
+      "type": "boss",
+      "zoneName": {
+        "en": "Inner Sanctum",
+        "ko": "내전",
+        "zh-CN": "内殿"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_climb_late",
+        "bpm": 136
+      },
+      "boss": {
         "assets": {
           "angry": "./assets/steam_waifu/8f_angel_angry.png",
           "flustered": "./assets/steam_waifu/8f_angel_flustered.png",
@@ -440,6 +931,75 @@
         },
         "timeLimitSec": 12
       },
+      "bossId": "angel_chamberlain",
+      "chapter": 8,
+      "difficulty": {
+        "carpetRate": 0.12,
+        "crackedRate": 0.182,
+        "enemy1HitRate": 0.17,
+        "enemy2HitRate": 0.182,
+        "enemyChainRate": 0.175,
+        "gaugeDrainMult": 1.242,
+        "turnRate": 0.54
+      },
+      "floorCode": "8-1",
+      "gimmicks": {
+        "assistAfterFails": 5,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "8-1",
+      "lightningUnlocked": true,
+      "stageNum": 8,
+      "subStage": 1,
+      "targetFloors": 36,
+      "taunt": {
+        "en": "[PLACEHOLDER] Seraphina's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 세라피나의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 塞拉菲娜的挑衅台词——待Gemini撰写"
+      },
+      "themeZone": "zone4_throne",
+      "type": "prelude",
+      "zoneName": {
+        "en": "Throne Antechamber",
+        "ko": "왕좌 앞 회랑",
+        "zh-CN": "王座前厅"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_climb_late",
+        "bpm": 138
+      },
+      "boss": {
+        "assets": {
+          "angry": "./assets/steam_waifu/8f_angel_angry.png",
+          "flustered": "./assets/steam_waifu/8f_angel_flustered.png",
+          "idle": "./assets/steam_waifu/8f_angel_idle.png",
+          "parody": "./assets/steam_waifu/8f_angel_mozgus.png",
+          "tease": "./assets/steam_waifu/8f_angel_tease.png"
+        },
+        "dialogueId": "dlg_8f_angel",
+        "hp": 36,
+        "id": "angel_chamberlain",
+        "knockbackMult": 1.6,
+        "name": {
+          "en": "Seraphina",
+          "ko": "세라피나",
+          "zh-CN": "塞拉菲娜"
+        },
+        "patternKey": "bomb_lord",
+        "patternTier": 1,
+        "role": {
+          "en": "Lord Chamberlain · Angel",
+          "ko": "왕실 시종장 · 천사",
+          "zh-CN": "王室侍从长·天使"
+        },
+        "timeLimitSec": 12
+      },
+      "bossId": "angel_chamberlain",
+      "carpetOffset": 8,
+      "chapter": 8,
       "difficulty": {
         "carpetRate": 0.12,
         "crackedRate": 0.26,
@@ -449,16 +1009,19 @@
         "gaugeDrainMult": 1.35,
         "turnRate": 0.56
       },
-      "floorCode": "8F",
+      "floorCode": "8-2",
       "gimmicks": {
         "assistAfterFails": 5,
         "barrageMode": false,
         "darknessMode": false
       },
-      "id": "stage_8",
+      "id": "8-2",
+      "lightningUnlocked": true,
       "stageNum": 8,
-      "targetFloors": 120,
+      "subStage": 2,
+      "targetFloors": 57,
       "themeZone": "zone4_throne",
+      "type": "boss",
       "zoneName": {
         "en": "Throne Antechamber",
         "ko": "왕좌 앞 회랑",
@@ -468,10 +1031,9 @@
     {
       "audio": {
         "bgmKey": "bgm_boss_final",
-        "bpm": 144
+        "bpm": 142
       },
       "boss": {
-        "approachSteps": 8,
         "assets": {
           "angry": "./assets/steam_waifu/9f_king_angry.png",
           "idle": "./assets/steam_waifu/9f_king_idle.png",
@@ -495,6 +1057,73 @@
         },
         "timeLimitSec": 13
       },
+      "bossId": "king_father",
+      "chapter": 9,
+      "difficulty": {
+        "carpetRate": 0.2,
+        "crackedRate": 0.14,
+        "enemy1HitRate": 0.102,
+        "enemy2HitRate": 0.084,
+        "enemyChainRate": 0.105,
+        "gaugeDrainMult": 1.15,
+        "turnRate": 0.48
+      },
+      "floorCode": "9-1",
+      "gimmicks": {
+        "assistAfterFails": 5,
+        "barrageMode": false,
+        "darknessMode": false
+      },
+      "id": "9-1",
+      "lightningUnlocked": true,
+      "stageNum": 9,
+      "subStage": 1,
+      "targetFloors": 42,
+      "taunt": {
+        "en": "[PLACEHOLDER] The King (Father)'s taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 폐하 (아버지)의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 陛下（父王）的挑衅台词——待Gemini撰写"
+      },
+      "themeZone": "zone4_throne",
+      "type": "prelude",
+      "zoneName": {
+        "en": "The Royal Throne",
+        "ko": "왕좌의 방",
+        "zh-CN": "王座之间"
+      }
+    },
+    {
+      "audio": {
+        "bgmKey": "bgm_boss_final",
+        "bpm": 144
+      },
+      "boss": {
+        "assets": {
+          "angry": "./assets/steam_waifu/9f_king_angry.png",
+          "idle": "./assets/steam_waifu/9f_king_idle.png",
+          "tease": "./assets/steam_waifu/9f_king_tease.png"
+        },
+        "dialogueId": "dlg_9f_king",
+        "hp": 50,
+        "id": "king_father",
+        "knockbackMult": 1.8,
+        "name": {
+          "en": "The King (Father)",
+          "ko": "폐하 (아버지)",
+          "zh-CN": "陛下（父王）"
+        },
+        "patternKey": "iron_giant",
+        "patternTier": 1,
+        "role": {
+          "en": "Current King · Root of All Evil",
+          "ko": "현 국왕 · 만악의 근원",
+          "zh-CN": "现任国王·万恶之源"
+        },
+        "timeLimitSec": 13
+      },
+      "bossId": "king_father",
+      "carpetOffset": 8,
+      "chapter": 9,
       "difficulty": {
         "carpetRate": 0.2,
         "crackedRate": 0.2,
@@ -504,17 +1133,20 @@
         "gaugeDrainMult": 1.25,
         "turnRate": 0.5
       },
-      "floorCode": "9F",
+      "floorCode": "9-2",
       "gimmicks": {
         "assistAfterFails": 5,
         "barrageIntervalSec": 1.6,
         "barrageMode": true,
         "darknessMode": false
       },
-      "id": "stage_9",
+      "id": "9-2",
+      "lightningUnlocked": true,
       "stageNum": 9,
+      "subStage": 2,
       "targetFloors": 60,
       "themeZone": "zone4_throne",
+      "type": "boss",
       "zoneName": {
         "en": "The Royal Throne",
         "ko": "왕좌의 방",

@@ -16,7 +16,7 @@
   border-color:var(--royal-gold,#F2C244);transform:translateX(.35cqw)}
 .flow-btn:disabled{opacity:.38;cursor:not-allowed}
 .flow-btn .flow-lock{float:right;font-size:1.05cqw;color:var(--royal-gold,#F2C244)}
-.flow-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.7cqw;min-width:38cqw}
+.flow-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:.55cqw;min-width:56cqw}
 .flow-stage-btn{text-align:center}
 .flow-stage-btn small{display:block;font-size:.95cqw;font-weight:700;color:#cfc2f2;margin-top:.2cqw}
 .flow-intro-emoji{font-size:7cqw;line-height:1}
@@ -31,6 +31,10 @@
   background:var(--royal-gold,#F2C244);color:var(--royal-black,#181326);border:3px solid var(--royal-ivory,#F2E9E4);
   padding:.6cqw 1.1cqw;font-size:1.15cqw;font-weight:1000;cursor:pointer;box-shadow:4px 4px 0 #000;font-family:inherit}
 #flowDirectBtn.open{display:block}
+#flowNextBtn{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);z-index:67;display:none;
+  background:var(--royal-crimson,#FF4D6D);color:var(--royal-ivory,#F2E9E4);border:3px solid var(--royal-gold,#F2C244);
+  padding:.9cqw 2cqw;font-size:1.6cqw;font-weight:1000;cursor:pointer;box-shadow:5px 5px 0 #000;font-family:inherit}
+#flowNextBtn.open{display:block}
 #flowTutorial{position:absolute;left:50%;bottom:14%;transform:translateX(-50%);z-index:64;display:none;
   background:rgba(24,19,38,.92);border:3px solid var(--royal-gold,#F2C244);border-radius:1cqw;
   padding:.8cqw 1.4cqw;font-size:1.25cqw;font-weight:900;color:var(--royal-ivory,#F2E9E4);pointer-events:none;
