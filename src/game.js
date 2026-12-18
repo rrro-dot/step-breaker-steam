@@ -78,16 +78,16 @@ let steamStageIdx = 0;
 // True in the shell's endless mode: original 100F boss cycle from floor 0,
 // no story params. Story runs keep it false (see 'steam:start-stage').
 let steamEndlessMode = false;
-// True while the dialogue layer holds a cleared story boss's reward shop:
-// the shop opens only when the dialogue closes with a correct answer
-// (see the 'steam:dialogue-closed' handler below).
-let steamPendingBossShop = false;
+// True while the dialogue layer holds a cleared story boss: the shell
+// advances straight to the next stage on a correct answer (no reward
+// shop in the story loop; see 'steam:dialogue-closed' below).
+let steamPendingBossClear = false;
 function steamBossIntervalFor(idx) {
   return (STEAM_STAGE_TARGETS && idx < STEAM_STAGE_TARGETS.length)
     ? STEAM_STAGE_TARGETS[idx] : BOSS_INTERVAL;
 }
 function resetBossFloor() {
-  steamStageIdx = 0; steamPendingBossShop = false;
+  steamStageIdx = 0; steamPendingBossClear = false;
   S.nextBossFloor = steamBossIntervalFor(0);
   S.progressSegmentStart = 0;
 }
@@ -98,10 +98,10 @@ function advanceBossFloor() {
 }
 // STEAM PATCH (neutral event): a story boss was just cleared. Offer the
 // clear to the dialogue layer as a cancelable event; it claims the clear
-// (preventDefault) only when it actually has that stage's dialogue, in
-// which case the reward shop is deferred until the dialogue closes.
-// Unclaimed (no dialogue data for the stage, no layer) returns false and
-// the caller opens the reward shop immediately, as before.
+// (preventDefault) when it holds that stage's dialogue. Either way the
+// story loop never falls back to the reward shop: an unclaimed clear is
+// advanced directly by the shell flow layer, so this returns true for
+// every story boss floor and the caller must not open a shop.
 // Guards: advanceBossFloor() already ran when the boss fight started, so
 // the cleared stage is steamStageIdx - 1, and S.floor must still be that
 // stage's cumulative boss floor. That keeps dev boss-test fights and the
@@ -115,8 +115,8 @@ function steamOnBossCleared() {
   if (S.floor !== bossFloor) return false;
   const claimed = !window.dispatchEvent(new CustomEvent('steam:boss-cleared',
     { cancelable: true, detail: { stageIndex, floor: S.floor } }));
-  if (claimed) steamPendingBossShop = true;
-  return claimed;
+  if (claimed) steamPendingBossClear = true;
+  return true; // story boss floor: shell owns the transition, never a shop
 }
 
 // STEAM PATCH (neutral params): per-stage difficulty/gimmick numbers + skin
@@ -156,6 +156,9 @@ function steamGaugeDrainMult() {
 function steamStoryActive() {
   return !!STEAM_STAGE_TARGETS && !steamEndlessMode;
 }
+// A안: story stages fully reset run state and never expose temporary
+// builds/shop/gold; balance.js reads this flag to null trait/gold gains.
+function steamSyncStoryFlag() { S.steamStory = steamStoryActive(); }
 function steamStageStartFloor(idx) {
   if (!STEAM_STAGE_TARGETS) return 0;
   return STEAM_STAGE_TARGETS.slice(0, Math.max(0, idx)).reduce((a, n) => a + n, 0);
@@ -181,7 +184,9 @@ function steamBossConfigForFloor(floor) {
   if (!steamStoryActive() || !STEAM_STAGE_PARAMS) return null;
   for (let i = 0; i < STEAM_STAGE_TARGETS.length; i++) {
     if (steamBossFloorForStage(i) === floor) {
-      const b = STEAM_STAGE_PARAMS[i] && STEAM_STAGE_PARAMS[i].boss;
+      const p = STEAM_STAGE_PARAMS[i];
+      if (!p || p.type !== 'boss') return null; // prelude target: no boss
+      const b = p.boss;
       return (b && BOSS_CYCLE.includes(b.patternKey)) ? b : null;
     }
   }
@@ -193,11 +198,44 @@ function steamBossTypeForFloor(floor) {
 }
 function steamApproachStepsForStage(idx) {
   const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[idx];
-  const n = p && p.boss && Math.floor(p.boss.approachSteps);
+  if (!p || p.type !== 'boss') return 0; // carpet only before a boss stage
+  const n = Math.floor(p.carpetOffset);
   return (Number.isFinite(n) && n >= 1 && n <= 15) ? n : BOSS_APPROACH_STEPS;
 }
-// Approach carpet: story = last approachSteps stairs of the stage
-// (targetFloors - approachSteps .. boss floor); endless = 100F cycle.
+// Lightning dash gate: story stage params may lock it (first prelude);
+// endless/mobile are always unlocked. Keyed by the current stage index,
+// not the floor, so the boundary floor of the previous stage cannot
+// re-lock the stage that just started there.
+function steamLightningUnlocked() {
+  if (!steamStoryActive() || !STEAM_STAGE_PARAMS) return true;
+  const p = STEAM_STAGE_PARAMS[Math.min(steamStageIdx, STEAM_STAGE_PARAMS.length - 1)];
+  return !p || p.lightningUnlocked !== false;
+}
+// Prelude target reached: offer the clear to the shell as a cancelable
+// event (taunt + advance to the boss stage). Unclaimed (no shell) just
+// advances the target pointer and climbing continues seamlessly.
+function steamOnPreludeCleared(stageIndex) {
+  steamLastBroadcastFloor = -1; steamBroadcastFloor(); // HUD shows target reached before shell pauses
+  const claimed = typeof window !== 'undefined' && !window.dispatchEvent(
+    new CustomEvent('steam:stage-cleared',
+      { cancelable: true, detail: { stageIndex, floor: S.floor, type: 'prelude' } }));
+  if (!claimed) advanceBossFloor();
+  return claimed;
+}
+// Single entry when the climb reaches the current target floor: prelude
+// stages clear without a boss, boss stages (and the endless 100F cycle)
+// start the boss fight.
+function steamOnTargetReached() {
+  clearPendingDir();
+  S.lastBossCountdown = 0;
+  if (steamStoryActive() && STEAM_STAGE_PARAMS) {
+    const p = STEAM_STAGE_PARAMS[steamStageIdx];
+    if (p && p.type === 'prelude') { steamOnPreludeCleared(steamStageIdx); return; }
+  }
+  steamStartBossAtFloor(S.nextBossFloor);
+}
+// Approach carpet: story = last carpetOffset stairs of a boss stage
+// (targetFloors - carpetOffset .. boss floor); endless = 100F cycle.
 // Past the final story boss, the cycle re-anchors at that boss floor.
 function steamIsBossApproachFloor(idx) {
   if (!steamStoryActive()) return isBossApproachFloor(idx);
@@ -208,12 +246,15 @@ function steamIsBossApproachFloor(idx) {
     const rem = (idx - last) % BOSS_INTERVAL;
     return rem === 0 || rem > BOSS_INTERVAL - BOSS_APPROACH_STEPS;
   }
-  return idx > steamBossFloorForStage(stageIdx) - steamApproachStepsForStage(stageIdx);
+  const offset = steamApproachStepsForStage(stageIdx);
+  return offset > 0 && idx > steamBossFloorForStage(stageIdx) - offset;
 }
 function steamIsBossGateFloor(idx) {
   if (idx <= 0) return false;
   if (!steamStoryActive()) return idx % BOSS_INTERVAL === 0;
   for (let i = 0; i < STEAM_STAGE_TARGETS.length; i++) {
+    const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[i];
+    if (p && p.type !== 'boss') continue; // prelude target has no boss gate
     if (steamBossFloorForStage(i) === idx) return true;
   }
   const last = steamBossFloorForStage(STEAM_STAGE_TARGETS.length - 1);
@@ -222,9 +263,8 @@ function steamIsBossGateFloor(idx) {
 // Approach length for the upcoming boss (countdown beep/banner).
 function steamNextApproachSteps() {
   if (!steamStoryActive()) return BOSS_APPROACH_STEPS;
-  const i = steamStageIdxForFloor(S.nextBossFloor);
-  return i < STEAM_STAGE_TARGETS.length
-    ? steamApproachStepsForStage(i) : BOSS_APPROACH_STEPS;
+  return steamStageIdx < STEAM_STAGE_TARGETS.length
+    ? steamApproachStepsForStage(steamStageIdx) : BOSS_APPROACH_STEPS;
 }
 // Start the boss at a boss floor with story data tuning when present,
 // then advance the next-boss pointer. Single entry for climb/assist/dash.
@@ -661,7 +701,7 @@ function createStair(idx) {
   }
 
   // 보스 예고 카펫 (어두운 철제 프레임 + 붉은 카펫, 적·붕괴·알파벳 없음).
-  // Story: last boss.approachSteps stairs before the stage boss floor.
+  // Story: last carpetOffset stairs before a boss stage's target floor.
   if (steamIsBossApproachFloor(idx)) {
     S.stairChunk = null;
     let dir = prev.dirFromPrev;
@@ -881,6 +921,7 @@ function reanchorAfterFork(forkIdx, chosenX) {
 // =====================================================================
 function startGame() {
   ensureAudio();
+  steamSyncStoryFlag(); // A안: full run-state reset below, every stage/retry
   S.paused = false;
   const bp = document.getElementById('btnPause');
   if (bp) { bp.textContent = '⏸'; bp.classList.remove('paused'); }
@@ -889,9 +930,9 @@ function startGame() {
   S.stairs = [];
   S.stairChunk = null; S.chunkCooldown = 0;
   S.floor = 0; S.combo = 0; S.maxCombo = 0; S.kickKOs = 0; S.bossKOs = 0;
-  S.gold = S.selectedTrait === 'midas' ? 50 : 0;
+  S.gold = (!S.steamStory && S.selectedTrait === 'midas') ? 50 : 0;
   S.timeGauge = 100;
-  S.feverGauge = S.selectedTrait === 'speed' ? 40 : 0;
+  S.feverGauge = (!S.steamStory && S.selectedTrait === 'speed') ? 40 : 0;
   S.feverTimer = 0;
   S.feverEntryTimer = 0;
   S.feverStaggerTimer = 0;
@@ -901,7 +942,7 @@ function startGame() {
   S.hasStartedClimbing = false;
 
   S.builds = { lightning: 0, shieldUpgrade: 0, shockwave: 0, steelBoots: 0, vampKick: 0 };
-  S.shieldStacks = S.selectedTrait === 'guardian' ? 2 : 0;
+  S.shieldStacks = (!S.steamStory && S.selectedTrait === 'guardian') ? 2 : 0;
   S.hadShield = S.shieldStacks > 0;
   S.shieldBreakTimer = 0; S.shieldBreakSlot = -1; S.shieldShards = [];
   S.shockwaveSteps = 0;
@@ -945,6 +986,7 @@ function startGame() {
 // 9. COMBAT (1-HIT NAKED vs 2-HIT ARMORED + 4 HIT REACTIONS)
 // =====================================================================
 function addLightningCharge(amount) {
+  if (!steamLightningUnlocked()) return; // locked stage: gauge never charges
   if (S.state === 'AUTO_MOVE' || S.lightningGauge >= LIGHTNING_CFG.chargeMax) return;
   const mult = 1 + S.builds.lightning * 0.25;
   const prev = S.lightningGauge;
@@ -959,6 +1001,7 @@ function addLightningCharge(amount) {
 }
 
 function triggerManualLightningDash() {
+  if (!steamLightningUnlocked()) return false;
   if (S.paused) return false;
   if (S.state !== 'PLAYING' || S.lightningGauge < LIGHTNING_CFG.chargeMax) return false;
   clearPendingDir();
@@ -1330,7 +1373,7 @@ function advanceOneStep(stair, isFork) {
   // Lightning Gauge Charge (수동 발동 전용 — 20콤보 자동 발동 제거)
   addLightningCharge(LIGHTNING_CFG.chargePerStep);
 
-  // 보스 예고 카펫 구간 카운트다운 경고 비프 (BOSS IN N → 1, N=approachSteps)
+  // 보스 예고 카펫 구간 카운트다운 경고 비프 (BOSS IN N → 1, N=carpetOffset)
   const remBoss = S.nextBossFloor - S.floor;
   if (remBoss >= 1 && remBoss <= steamNextApproachSteps() && remBoss !== S.lastBossCountdown) {
     S.lastBossCountdown = remBoss;
@@ -1338,12 +1381,10 @@ function advanceOneStep(stair, isFork) {
     flashBorder(PAL.trapMid, 0.16);
   }
 
-  // Boss Floor Reached (story: stage patternKey/HP from data; endless:
-  // 100F cycle. 0.6초 WARNING!! 컷인 후 시작)
+  // Target Floor Reached (prelude: clear + taunt via shell; boss stage:
+  // patternKey/HP from data; endless: 100F cycle boss)
   if (S.floor >= S.nextBossFloor) {
-    clearPendingDir();
-    S.lastBossCountdown = 0;
-    steamStartBossAtFloor(S.nextBossFloor);
+    steamOnTargetReached();
     return;
   }
 
@@ -1405,6 +1446,7 @@ function chooseForkByDirection(forkStair, dx) {
 }
 
 function openShop() {
+  if (steamStoryActive()) return; // A안: no shop/cards/gold spending in story
   clearPendingDir();
   heroHop.snap(S.player.x, S.player.y); // 상점 진입: 호핑 종료
   S.state = 'SHOP';
@@ -1627,20 +1669,21 @@ let steamLastBroadcastFloor = -1;
 function steamBroadcastFloor() {
   if (!STEAM_STAGE_TARGETS || S.floor === steamLastBroadcastFloor) return;
   steamLastBroadcastFloor = S.floor;
+  // During a boss fight steamStageIdx already points at the next stage;
+  // report the stage being fought so wing HUD/dialogue stay on it.
+  const inBoss = S.state === 'BOSS_INTRO' || S.state === 'BOSS_FIGHT' || S.state === 'BOSS_OUTRO';
   window.dispatchEvent(new CustomEvent('steam:floor-changed',
-    { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor, stageIndex: steamStageIdx,
+    { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor,
+                stageIndex: inBoss ? Math.max(0, steamStageIdx - 1) : steamStageIdx,
                 endless: steamEndlessMode, skinKey: steamSkinKey() } }));
 }
 if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
   window.addEventListener('steam:dialogue-closed', (e) => {
-    if (!steamPendingBossShop) return; // manual (T/button) dialogue: no shop
-    steamPendingBossShop = false;
-    // Wrong answer: 'steam:wrong-choice' follows immediately and runs the
-    // knockback death (state is PLAYING, so its guard passes).
-    if (!(e.detail && e.detail.correct)) return;
-    if (S.state !== 'PLAYING' && S.state !== 'AUTO_MOVE') return; // died/restarted meanwhile
-    if (S.paused) togglePause(); // never enter SHOP paused: togglePause can't unpause there
-    S.isBossShop = true; openShop();
+    if (!steamPendingBossClear) return; // manual (T/button) dialogue
+    steamPendingBossClear = false;
+    // Correct: the shell flow layer starts the next stage directly (no
+    // reward shop in the story loop). Wrong: 'steam:wrong-choice' follows
+    // immediately and runs the knockback death.
   });
   window.addEventListener('steam:wrong-choice', (e) => {
     if (S.state !== 'PLAYING' && S.state !== 'AUTO_MOVE') return;
@@ -1654,6 +1697,8 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     if (!STEAM_STAGE_TARGETS) return;
     const idx = Math.max(0, Math.min(STEAM_STAGE_TARGETS.length - 1,
       Math.floor((e.detail && e.detail.stageIndex) || 0)));
+    const ap = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[idx];
+    if (ap && ap.type !== 'boss') return; // assist targets boss stages only
     startGame();
     steamStageIdx = idx;
     S.nextBossFloor = STEAM_STAGE_TARGETS.slice(0, idx + 1).reduce((a, n) => a + n, 0);
@@ -1707,6 +1752,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     S.progressSegmentStart = 0;
     steamLastBroadcastFloor = -1;
     steamBroadcastFloor();
+    updatePanel();
   });
 }
 
@@ -1915,7 +1961,7 @@ function updateFixed(dt) {
         showBanner('⚡ DASH END!', '다음 방향 화살표 확인 (0.25s 착지 보호)', PAL.cyanMid, PAL.void, 0.75);
 
         if (S.floor >= S.nextBossFloor) {
-          steamStartBossAtFloor(S.nextBossFloor);
+          steamOnTargetReached();
         } else if (S.floor >= S.nextShopFloor) {
           S.nextShopFloor += SHOP_INTERVAL; S.isBossShop = false; openShop();
         }
@@ -2609,6 +2655,10 @@ function render() {
 // =====================================================================
 function updateLightningButtonUI() {
   if (!btnLightning || !lightningFill || !lightningLabel) return;
+  const locked = !steamLightningUnlocked();
+  btnLightning.style.display = locked ? 'none' : '';
+  btnLightning.setAttribute('aria-hidden', locked ? 'true' : 'false');
+  if (locked) { btnLightning.classList.remove('ready'); return; }
   const pct = Math.max(0, Math.min(100, Math.floor((S.lightningGauge / LIGHTNING_CFG.chargeMax) * 100)));
   const ready = S.state === 'PLAYING' && S.lightningGauge >= LIGHTNING_CFG.chargeMax;
   btnLightning.classList.toggle('ready', ready);
@@ -2708,7 +2758,7 @@ function dispatchDirInput(dx, nowMs = (typeof performance !== 'undefined' ? perf
     return;
   }
 
-  if (S.state === 'PLAYING' && S.lightningGauge >= LIGHTNING_CFG.chargeMax) {
+  if (S.state === 'PLAYING' && steamLightningUnlocked() && S.lightningGauge >= LIGHTNING_CFG.chargeMax) {
     const oppHeld = (dx === -1 && heldDirs.right) || (dx === 1 && heldDirs.left);
     const oppPending = pendingDir === -dx && (nowMs - pendingDirTime) <= LIGHTNING_CFG.chordWindowMs;
     if (oppHeld || oppPending) {

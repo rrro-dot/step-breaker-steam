@@ -110,10 +110,11 @@ function getDrainPerSec(floorOverride) {
   return balance.D0 * curve * riskMult;
 }
 function getRecoveryPerStep() {
-  const speedMult = S.selectedTrait === 'speed' ? 1.2 : 1.0;
+  const speedMult = (!S.steamStory && S.selectedTrait === 'speed') ? 1.2 : 1.0;
   return Math.min((balance.R0 + 0.05 * S.combo) * speedMult, balance.Rmax);
 }
 function getGoldMult() {
+  if (S.steamStory) return 0; // A안: gold is endless-only
   let m = S.selectedTrait === 'midas' ? 2.0 : 1.0;
   if (S.feverTimer > 0) m *= 2.0;
   return m;

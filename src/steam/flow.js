@@ -1,5 +1,11 @@
-// Steam scene flow: TITLE_MENU → STORY_INTRO → STAGE_CLIMB → BOSS_INTRO →
-// BOSS_FIGHT → VICTORY_TALK → BAD_END / GOOD_END → EPILOGUE.
+// Steam scene flow (18 stages: chapter prelude X-1 + boss stage X-2):
+// TITLE_MENU → STORY_INTRO → STAGE_CLIMB → (prelude) PRELUDE_CLEAR taunt →
+// next STAGE_CLIMB … → BOSS_INTRO → BOSS_FIGHT → VICTORY_TALK →
+// BAD_END / GOOD_END → next chapter prelude … → EPILOGUE.
+// Helltaker-style direct loop: a correct answer advances straight to the
+// next stage; there is no reward-shop detour in story mode. Chapters
+// whose dialogue is unwritten use placeholder dialogue data, so every
+// boss stage reaches VICTORY_TALK.
 //
 // The engine stays theme-neutral and only broadcasts neutral events
 // (steam:run-started / floor-changed / boss-intro / boss-fight /
@@ -9,8 +15,8 @@
 //   - BAD_END records badEndingsUnlocked, retry restarts the stage at 0F
 //   - reached stages get a [대화창 직행] button (corner + Esc pause menu)
 //   - Space during DYING/GAMEOVER instantly restarts the current stage
-// Stages without dialogue data skip VICTORY_TALK (reward shop directly),
-// so nothing soft-locks while 2~9F lines are unwritten.
+// Entering 1-2 for the first time (save-flagged) shows the lightning
+// dash unlock banner; 1-1 runs with the dash locked by stage params.
 
 import { STAGES, stageAtFloor } from './data/stages.js';
 import { createSaveStore } from './save.js';
@@ -23,9 +29,11 @@ const STRINGS = {
     galleryCg: '해금 CG (동료 합류)', galleryBad: '배드엔딩 도감', none: '아직 없음',
     lang: '언어', volume: '음량', mute: '사운드 켜기/끄기',
     pause: '일시정지', resume: '▶ 계속 등반', toTitle: '🏠 타이틀로',
-    direct: '💬 대화창 직행', tutorial: '← → 방향 계단으로 이동 · Space 번개 돌진',
+    direct: '💬 대화창 직행', tutorial: '← → 방향 계단으로 이동',
     joinBanner: (name) => `✨ ${name} 동료 합류!`, clearBanner: (code) => `👑 ${code} 클리어!`,
-    epilogueTitle: 'EPILOGUE', toEndless: '♾️ 무한 모드 시작' },
+    epilogueTitle: 'EPILOGUE', toEndless: '♾️ 무한 모드 시작',
+    lightningUnlock: '⚡ 번개 대시 해금! Space / ◀+▶ / ⚡ 버튼',
+    preludeNext: (id) => `▶ ${id} 시작`, preludeMark: '전초전', bossMark: '보스전' },
   'zh-CN': { title: 'STEP BREAKER', sub: '王室之塔 · 小王子的攀登', story: '▶ 开始故事',
     continueStory: '▶ 继续', stageSelect: '🗼 选择楼层', endless: '♾️ 无尽模式',
     gallery: '🖼️ 画廊', settings: '⚙️ 设置', back: '← 返回', skip: 'SKIP ≫', next: '继续 ▼',
@@ -33,9 +41,11 @@ const STRINGS = {
     galleryCg: '已解锁CG（同伴加入）', galleryBad: '坏结局图鉴', none: '暂无',
     lang: '语言', volume: '音量', mute: '声音开/关',
     pause: '暂停', resume: '▶ 继续攀登', toTitle: '🏠 回标题',
-    direct: '💬 直达对话', tutorial: '← → 朝台阶方向移动 · Space 闪电冲刺',
+    direct: '💬 直达对话', tutorial: '← → 朝台阶方向移动',
     joinBanner: (name) => `✨ ${name} 加入队伍！`, clearBanner: (code) => `👑 ${code} 通关！`,
-    epilogueTitle: 'EPILOGUE', toEndless: '♾️ 开始无尽模式' },
+    epilogueTitle: 'EPILOGUE', toEndless: '♾️ 开始无尽模式',
+    lightningUnlock: '⚡ 闪电冲刺解锁！Space / ◀+▶ / ⚡ 按钮',
+    preludeNext: (id) => `▶ 开始 ${id}`, preludeMark: '前哨战', bossMark: 'Boss战' },
   en: { title: 'STEP BREAKER', sub: 'Royal Tower · The Youngest Prince', story: '▶ Start story',
     continueStory: '▶ Continue', stageSelect: '🗼 Stage select', endless: '♾️ Endless mode',
     gallery: '🖼️ Gallery', settings: '⚙️ Settings', back: '← Back', skip: 'SKIP ≫', next: 'Next ▼',
@@ -43,13 +53,15 @@ const STRINGS = {
     galleryCg: 'Unlocked CG (companions)', galleryBad: 'Bad-ending collection', none: 'None yet',
     lang: 'Language', volume: 'Volume', mute: 'Toggle sound',
     pause: 'Paused', resume: '▶ Keep climbing', toTitle: '🏠 Title',
-    direct: '💬 Skip to dialogue', tutorial: '← → step toward the stairs · Space lightning dash',
+    direct: '💬 Skip to dialogue', tutorial: '← → step toward the stairs',
     joinBanner: (name) => `✨ ${name} joined!`, clearBanner: (code) => `👑 ${code} cleared!`,
-    epilogueTitle: 'EPILOGUE', toEndless: '♾️ Start endless mode' },
+    epilogueTitle: 'EPILOGUE', toEndless: '♾️ Start endless mode',
+    lightningUnlock: '⚡ Lightning dash unlocked! Space / ◀+▶ / ⚡ button',
+    preludeNext: (id) => `▶ Start ${id}`, preludeMark: 'Prelude', bossMark: 'Boss' },
 };
 
-export const FLOW_STATES = ['TITLE_MENU', 'STORY_INTRO', 'STAGE_CLIMB', 'BOSS_INTRO',
-  'BOSS_FIGHT', 'VICTORY_TALK', 'BAD_END', 'GOOD_END', 'EPILOGUE'];
+export const FLOW_STATES = ['TITLE_MENU', 'STORY_INTRO', 'STAGE_CLIMB', 'PRELUDE_CLEAR',
+  'BOSS_INTRO', 'BOSS_FIGHT', 'VICTORY_TALK', 'BAD_END', 'GOOD_END', 'EPILOGUE'];
 
 export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [0],
   dev = false, storage = null } = {}) {
@@ -71,7 +83,9 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   taunt.id = 'flowTaunt';
   const banner = document.createElement('div');
   banner.id = 'flowBanner';
-  stage.append(ov, directBtn, tutorial, taunt, banner);
+  const nextBtn = document.createElement('button');
+  nextBtn.id = 'flowNextBtn'; nextBtn.type = 'button';
+  stage.append(ov, directBtn, tutorial, taunt, banner, nextBtn);
   const panel = $('flowPanel');
 
   let state = 'TITLE_MENU';
@@ -80,7 +94,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   let floor = 0;
   let introIdx = 0;
   let pendingBadEnd = null; // {stageIndex} until the fall finishes
-  let pendingEpilogue = false;
+  let pendingNextStage = null; // prelude cleared: stage index to start next
   let engineDying = false;
   let engineGameOver = false;
   let pauseOpen = false;
@@ -91,7 +105,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   const stageData = (i) => STAGES[i];
   const badEndingId = (i) => {
     const s = stageData(i);
-    return `bad_${s.floorCode.toLowerCase()}_${String(s.boss.id).split('_')[0]}`;
+    return `bad_${s.chapter}_${String(s.boss.id).split('_')[0]}`;
   };
   const canDirect = () => mode === 'story' && dialogueStages.includes(stageIndex)
     && !!save().reachedDialogue[stageData(stageIndex).id];
@@ -131,7 +145,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     b.type = 'button'; b.disabled = disabled;
     b.append(el('span', '', label));
     if (lock) b.append(el('span', 'flow-lock', lock));
-    b.addEventListener('click', (e) => { e.stopPropagation(); if (!disabled) onClick(); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); if (!disabled) onClick(); });
     return b;
   }
   function openPanel(nodes) {
@@ -165,13 +179,13 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     const grid = el('div', 'flow-grid');
     STAGES.forEach((s, i) => {
       const unlocked = dev || i <= sv.highestClearedStage;
-      const b = menuButton(`${s.floorCode} ${pick(s.boss.name)}`,
+      const b = menuButton(`${s.id} ${pick(s.boss.name)}`,
         () => startStage(i), { disabled: !unlocked, lock: unlocked ? '' : S.locked });
       b.classList.add('flow-stage-btn');
-      const marks = [];
+      const marks = [s.type === 'boss' ? S.bossMark : S.preludeMark];
       if (i < sv.highestClearedStage) marks.push(S.clearMark);
       if (sv.reachedDialogue[s.id]) marks.push(S.reachedMark);
-      b.append(el('small', '', marks.join(' · ') || pick(s.zoneName)));
+      b.append(el('small', '', marks.join(' · ')));
       grid.append(b);
     });
     openPanel([el('div', 'flow-logo', S.stageSelect), grid,
@@ -179,8 +193,8 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   }
   function showGallery() {
     const sv = save();
-    const cg = STAGES.slice(0, sv.highestClearedStage)
-      .map((s) => `${s.floorCode} ${pick(s.boss.name)}`);
+    const cg = STAGES.filter((s, i) => s.type === 'boss' && i < sv.highestClearedStage)
+      .map((s) => `${s.id} ${pick(s.boss.name)}`);
     const list = el('div', 'flow-list');
     list.append(el('div', '', S.galleryCg),
       el('div', cg.length ? '' : 'dim', cg.join(' · ') || S.none),
@@ -252,7 +266,6 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     updateDirectBtn();
   }
   function showEpilogue() {
-    pendingEpilogue = false;
     store.update((sv) => {
       sv.highestClearedStage = Math.max(sv.highestClearedStage, STAGES.length);
       sv.infiniteUnlocked = true;
@@ -280,12 +293,22 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     floor = stageIndex === 0 ? 0
       : STAGES.slice(0, stageIndex).reduce((a, s) => a + s.targetFloors, 0);
     pendingBadEnd = null;
+    pendingNextStage = null;
     engineDying = false; engineGameOver = false;
     closePanel();
+    nextBtn.classList.remove('open');
+    taunt.classList.remove('open');
     setState('STAGE_CLIMB');
     window.dispatchEvent(new CustomEvent('steam:start-stage',
       { detail: { stageIndex } }));
     updateDirectBtn();
+    // First-ever entry into 1-2: lightning dash unlock banner (once,
+    // save-flagged so retries/replays do not repeat it).
+    if (stageData(stageIndex).id === '1-2' && !save().lightningUnlockBannerSeen) {
+      store.update((sv) => { sv.lightningUnlockBannerSeen = true;
+        if (!sv.metaUnlocks.includes('lightning_dash')) sv.metaUnlocks.push('lightning_dash'); });
+      showBanner(S.lightningUnlock);
+    }
   }
   function startEndless() {
     mode = 'endless';
@@ -319,17 +342,55 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     store.update((sv) => {
       sv.highestClearedStage = Math.max(sv.highestClearedStage, i + 1);
     });
-    showBanner(S.joinBanner(pick(stageData(i).boss.name)));
+    if (stageData(i).type === 'boss') {
+      showBanner(S.joinBanner(pick(stageData(i).boss.name)));
+    }
   }
-  directBtn.addEventListener('click', (e) => { e.stopPropagation(); openDirectDialogue(); });
+  // Prelude clear: boss standing taunts one line from the right wing,
+  // one button (or Enter/Space) starts the boss stage immediately.
+  function showPreludeClear(i) {
+    recordClear(i);
+    pendingNextStage = i + 1;
+    setState('PRELUDE_CLEAR');
+    pauseGame(true);
+    const line = stageData(i).taunt;
+    if (line) {
+      taunt.textContent = pick(line);
+      taunt.classList.add('open');
+    }
+    nextBtn.textContent = S.preludeNext(stageData(i + 1).id);
+    nextBtn.classList.add('open');
+    updateDirectBtn();
+  }
+  nextBtn.addEventListener('click', (e) => {
+    e.stopPropagation(); nextBtn.blur();
+    if (pendingNextStage !== null) startStage(pendingNextStage);
+  });
+  directBtn.addEventListener('click', (e) => { e.stopPropagation(); directBtn.blur(); openDirectDialogue(); });
 
   // ---- engine / dialogue events ------------------------------------------
+  // Keep flow state in sync even when a stage start comes from outside
+  // this layer (dev tools / future shell shortcuts dispatch the same
+  // neutral events startStage/startEndless use).
+  window.addEventListener('steam:start-stage', (e) => {
+    if (!e.detail) return;
+    mode = 'story';
+    stageIndex = Math.max(0, Math.min(STAGES.length - 1,
+      Math.floor(e.detail.stageIndex) || 0));
+  });
+  window.addEventListener('steam:start-endless', () => { mode = 'endless'; });
   window.addEventListener('steam:floor-changed', (e) => {
     if (!e.detail) return;
     floor = Number(e.detail.floor) || 0;
     if (mode === 'story') {
       const at = stageAtFloor(floor);
-      if (!at.endless) stageIndex = at.index;
+      // The boundary floor belongs to the stage that ends there; a stage
+      // that just started on that floor must not be downgraded to it.
+      const startFloor = STAGES.slice(0, stageIndex)
+        .reduce((a, s) => a + s.targetFloors, 0);
+      if (!at.endless && !(at.index < stageIndex && floor <= startFloor)) {
+        stageIndex = at.index;
+      }
     }
     if (state === 'STAGE_CLIMB') setState('STAGE_CLIMB'); // refresh tutorial/direct
   });
@@ -350,14 +411,21 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     taunt.classList.remove('open');
     setState('BOSS_FIGHT');
   });
+  window.addEventListener('steam:stage-cleared', (e) => {
+    if (mode !== 'story' || !e.detail) return;
+    e.preventDefault(); // claim: taunt screen owns the transition
+    showPreludeClear(e.detail.stageIndex);
+  });
   window.addEventListener('steam:boss-cleared', (e) => {
     if (mode !== 'story' || !e.detail) return;
     const i = e.detail.stageIndex;
     if (e.defaultPrevented) { setState('VICTORY_TALK'); return; }
-    // No dialogue data yet: GOOD_END immediately, shop opens as before.
+    // No dialogue claimed the clear (should not happen: placeholder data
+    // covers every boss stage). Advance directly — never a shop detour.
     recordClear(i);
-    if (i >= STAGES.length - 1) pendingEpilogue = true;
     setState('GOOD_END');
+    if (i >= STAGES.length - 1) showEpilogue();
+    else startStage(i + 1);
   });
   window.addEventListener('steam:dialogue-opened', (e) => {
     if (!e.detail) return;
@@ -373,13 +441,9 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     if (e.detail.correct) {
       recordClear(i);
       setState('GOOD_END');
-      if (e.detail.direct) {
-        // Direct skip has no reward shop: advance right away.
-        if (i >= STAGES.length - 1) showEpilogue();
-        else startStage(i + 1);
-      } else if (i >= STAGES.length - 1) {
-        pendingEpilogue = true; // after the reward shop closes
-      }
+      // Direct loop: next chapter prelude (or epilogue) right away.
+      if (i >= STAGES.length - 1) showEpilogue();
+      else startStage(i + 1);
     } else {
       pendingBadEnd = { stageIndex: i };
       setState('BAD_END');
@@ -392,11 +456,6 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     if (mode !== 'story') return;
     if (!pendingBadEnd) pendingBadEnd = { stageIndex };
     setState('BAD_END');
-  });
-  window.addEventListener('steam:shop-closed', (e) => {
-    if (!e.detail || !e.detail.isBossShop || mode !== 'story') return;
-    if (pendingEpilogue) { showEpilogue(); return; }
-    if (state === 'GOOD_END') setState('STAGE_CLIMB');
   });
   window.addEventListener('steam:dying', () => {
     engineDying = true;
@@ -434,6 +493,13 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       else if (mode === 'story' && (state === 'STAGE_CLIMB' || state === 'BOSS_FIGHT')
         && !engineDying && !engineGameOver) {
         e.preventDefault(); showPause();
+      }
+      return;
+    }
+    if (pendingNextStage !== null && nextBtn.classList.contains('open')) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault(); e.stopPropagation();
+        startStage(pendingNextStage);
       }
       return;
     }

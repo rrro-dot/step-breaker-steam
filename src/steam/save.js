@@ -3,36 +3,67 @@
 // The flow layer only talks to this adapter, so the backing store can move
 // from localStorage to a save file (Electron userData + Steam Auto-Cloud)
 // later without touching game-flow code. Shape (sb_steam_save_v1):
-//   { highestClearedStage, reachedDialogue{}, badEndingsUnlocked[],
-//     infiniteUnlocked }
+//   { stageSchema: 18, highestClearedStage (0..18 count of cleared
+//     substages), reachedDialogue{ "1-2": true, ... },
+//     badEndingsUnlocked[], infiniteUnlocked, lightningUnlockBannerSeen }
+//
+// Legacy saves (9-stage schema, no stageSchema marker) migrate on load:
+// highestClearedStage counted cleared chapters (0..9), so it doubles to
+// substages; reachedDialogue keys "stage_N" become "N-2" (the boss stage
+// of that chapter). Nothing is dropped: bad endings and the endless
+// unlock carry over, and returning players past chapter 1 do not see the
+// lightning-unlock banner again.
 
 export const SAVE_KEY = 'sb_steam_save_v1';
+export const STAGE_SCHEMA = 18;
 
 export function defaultSave() {
   return {
+    stageSchema: STAGE_SCHEMA,
     highestClearedStage: 0,
     reachedDialogue: {},
     badEndingsUnlocked: [],
     infiniteUnlocked: false,
+    lightningUnlockBannerSeen: false,
+    metaUnlocks: [], // A안: permanent chapter-clear skills only (e.g. lightning_dash)
   };
 }
 
 export function sanitizeSave(raw) {
   const base = defaultSave();
   if (!raw || typeof raw !== 'object') return base;
+  const legacy = raw.stageSchema !== STAGE_SCHEMA;
   const highest = Math.floor(Number(raw.highestClearedStage));
-  base.highestClearedStage = Number.isFinite(highest)
-    ? Math.max(0, Math.min(9, highest)) : 0;
+  if (Number.isFinite(highest)) {
+    base.highestClearedStage = legacy
+      ? Math.max(0, Math.min(9, highest)) * 2
+      : Math.max(0, Math.min(STAGE_SCHEMA, highest));
+  }
   if (raw.reachedDialogue && typeof raw.reachedDialogue === 'object') {
     for (const [k, v] of Object.entries(raw.reachedDialogue)) {
-      if (v) base.reachedDialogue[k] = true;
+      if (!v) continue;
+      const m = legacy && /^stage_([1-9])$/.exec(k);
+      base.reachedDialogue[m ? `${m[1]}-2` : k] = true;
     }
   }
   if (Array.isArray(raw.badEndingsUnlocked)) {
     base.badEndingsUnlocked = [...new Set(
       raw.badEndingsUnlocked.filter((v) => typeof v === 'string' && v))];
   }
-  base.infiniteUnlocked = !!raw.infiniteUnlocked;
+  base.infiniteUnlocked = !!raw.infiniteUnlocked
+    || base.highestClearedStage >= STAGE_SCHEMA;
+  base.lightningUnlockBannerSeen = !!raw.lightningUnlockBannerSeen
+    || (legacy && base.highestClearedStage >= 2);
+  if (Array.isArray(raw.metaUnlocks)) {
+    base.metaUnlocks = [...new Set(
+      raw.metaUnlocks.filter((v) => typeof v === 'string' && v))];
+  }
+  // Lightning dash is the chapter-1 permanent unlock: derive it for saves
+  // that predate metaUnlocks so progress is never lost.
+  if ((base.highestClearedStage >= 2 || base.lightningUnlockBannerSeen)
+      && !base.metaUnlocks.includes('lightning_dash')) {
+    base.metaUnlocks.push('lightning_dash');
+  }
   return base;
 }
 
