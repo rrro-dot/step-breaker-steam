@@ -1421,12 +1421,20 @@ function drawDyingRaymanHero(sx, sy) {
 const HERO_IDLE_SEQ = [0, 1, 0, 1, 0, 1, 2, 3]; // 숨쉬기 3회 후 부적 스파크 1회
 const HERO_IDLE_TICKS = 9;                      // 프레임당 9틱 (60Hz 기준 약 0.15초)
 
-function heroMotionFrame() {
+function heroMotionFrame(hopOpts) {
   const pl = S.player;
   const dashPose = S.state === 'AUTO_MOVE' ? LightningDashFX.heroPose() : null;
   if (dashPose) return dashPose;
   if (pl.hitFlash > 0) return { sheet: 'hero_hit', frame: (S.tickCount >> 2) & 1 };
   const st = pl.animState;
+  // 호핑 연출 중: 공격 상태가 아니면 공중=hero_jump, 착지 자세 구간=hero_idle
+  if (hopOpts && st !== 'PUNCH' && st !== 'KICK') {
+    if (hopOpts.airborne) {
+      const p = Math.min(1, Math.max(0, hopOpts.hopT || 0));
+      return { sheet: 'hero_jump', frame: p < 0.34 ? 0 : p < 0.67 ? 1 : 2 };
+    }
+    return { sheet: 'hero_idle', frame: HERO_IDLE_SEQ[Math.floor(S.tickCount / HERO_IDLE_TICKS) % HERO_IDLE_SEQ.length] };
+  }
   if (st === 'JUMP' || st === 'PUNCH' || st === 'KICK') {
     if (pl._animSeen !== st || pl.animTimer > (pl._animMax || 0)) { pl._animSeen = st; pl._animMax = Math.max(1, pl.animTimer); }
     const p = 1 - pl.animTimer / pl._animMax; // 0: 막 시작 → 1: 끝
@@ -1439,7 +1447,9 @@ function heroMotionFrame() {
   return { sheet: 'hero_idle', frame: HERO_IDLE_SEQ[Math.floor(S.tickCount / HERO_IDLE_TICKS) % HERO_IDLE_SEQ.length] };
 }
 
-function drawRaymanHero(sx, sy, scale = 1) {
+// hopOpts (선택): { airborne, hopT, shadowX, shadowY, showShadow } — 호핑 연출 포즈.
+// 없으면 기존 동작(보스전 등). 그림자는 shadowX/Y 지면 투영점에 고정된다.
+function drawRaymanHero(sx, sy, scale = 1, hopOpts = null) {
   // 게임오버 화면에서도 사망 마지막 자세 유지 (갓이 날아간 뒤 다시 서 있는 모습으로 돌아가지 않게)
   if (S.state === 'DYING' || (S.state === 'GAMEOVER' && S.dying)) {
     drawDyingRaymanHero(sx, sy);
@@ -1451,18 +1461,22 @@ function drawRaymanHero(sx, sy, scale = 1) {
   const bob = Math.round(Math.sin(S.tickCount * 0.16) * 1.5);
   const isPunch = S.player.animState === 'PUNCH';
   const isKick = S.player.animState === 'KICK';
-  const isJump = S.player.animState === 'JUMP';
-  const motion = heroMotionFrame();
+  const isJump = S.player.animState === 'JUMP' || !!(hopOpts && hopOpts.airborne);
+  const motion = heroMotionFrame(hopOpts);
   const hasMotion = !!motion;
-  // 모션 시트는 발끝이 칸 바닥선에 맞춰져 있어 킥 들썩임·대기 흔들림을 그림 자체가 표현 (점프만 띄움)
-  const yOff = isJump ? -7 : hasMotion ? 0 : isKick ? -4 : bob;
+  // 모션 시트는 발끝이 칸 바닥선에 맞춰져 있어 킥 들썩임·대기 흔들림을 그림 자체가 표현.
+  // 호핑 중에는 포물선 높이가 좌표에 이미 반영돼 있어 추가 -7 띄움을 하지 않는다.
+  const yOff = hopOpts ? 0 : isJump ? -7 : hasMotion ? 0 : isKick ? -4 : bob;
 
-  // 발밑 접지 그림자: 납작한 픽셀 타원 + 가장자리 1px 디더링 (PAL 어두운 음영만, 점프 시 축소)
+  // 발밑 접지 그림자: 납작한 픽셀 타원 + 가장자리 1px 디더링 (PAL 어두운 음영만, 점프 시 축소).
+  // 호핑 중에는 지면 투영점(shadowX/Y)에 고정하고 정점 구간(showShadow=false)엔 숨긴다.
+  const shCx = hopOpts && Number.isFinite(hopOpts.shadowX) ? Math.round(hopOpts.shadowX) : cx;
+  const shCy = hopOpts && Number.isFinite(hopOpts.shadowY) ? Math.round(hopOpts.shadowY) : cy;
   const shW = Math.round((isJump ? 22 : 34) * sc);
   const shRows = [0.62, 0.92, 1, 0.72]; // 행별 폭 비율 (양끝 둥글게)
-  shRows.forEach((ratio, r) => {
+  if (!hopOpts || hopOpts.showShadow !== false) shRows.forEach((ratio, r) => {
     const w = Math.round(shW * ratio);
-    const x0 = cx - Math.round(w / 2), y = cy + r;
+    const x0 = shCx - Math.round(w / 2), y = shCy + r;
     rect(x0, y, w, 1, r === 1 || r === 2 ? PAL.void : PAL.bgDark);
     // 가장자리 디더링: 양끝 3px 체크무늬로 반투명 없이 번짐 표현
     for (let i = 0; i < 3; i++) {

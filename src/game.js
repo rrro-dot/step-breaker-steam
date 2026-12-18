@@ -44,11 +44,25 @@ import { Lighting, bakeSheetFrame, drawLitSprite } from './lighting.js';
 import { BulletImpactFX, LightningDashFX, ParryFX, PixelFX, drawBackground, drawBannerAndBorder, drawRaymanHero, drawStair, drawStairEnemies } from './pixelfx.js';
 import { boss, drawWaitingMiniBoss, exitBossToStairs, getBossLayout, handleBossInput, renderBossArena, shouldShowWaitingMiniBoss, startBossStage, updateBossFight } from './boss.js';
 import { computeCardUILayout, hitTestCardUI, renderCardUI, syncCardUILayout, updateCardUI } from './cards.js';
+import { HOP_PRESETS, createHopController } from './hop.js';
 
 // ---------------------------------------------------------------------
 // 공유 런 상태(S) — 여러 모듈이 읽고 쓰는 런 상태. 아래 6. GAME STATE에서 원래 순서대로 초기화됨
 // ---------------------------------------------------------------------
 export const S = {};
+
+// 주인공 초단기 호핑 연출 (공용 모듈 hop.js). 논리 좌표/판정은 입력 즉시
+// 확정하고, 호핑은 보이는 위치만 출발→목표로 0.06초 포물선 이동시킨다.
+// 진행 중 재입력 시 start()가 즉시 캔슬하므로 입력 차단은 없다.
+const heroHop = createHopController({
+  ...HOP_PRESETS.mobile,
+  onLand() {
+    if (S.player && S.player.animState === 'JUMP') {
+      S.player.animState = 'IDLE';
+      S.player.animTimer = 0;
+    }
+  },
+});
 
 // STEAM PATCH (neutral, theme-free): the Steam shell may inject per-stage
 // climb targets as a plain number array (window.__STEAM_STAGE_TARGETS__)
@@ -745,6 +759,7 @@ function startGame() {
   ensureStairs();
   S.player = { x: S.stairs[0].x, y: S.stairs[0].y, dir: S.stairs[1].dirFromPrev, animState: 'IDLE', animTimer: 0, stepParity: 0, hitFlash: 0, lungeX: 0 };
   S.cam = { x: S.player.x, y: S.player.y, shake: 0, punchX: 0, punchY: 0 };
+  heroHop.snap(S.player.x, S.player.y); // 리스폰: 호핑 즉시 종료·좌표 고정
   requestInterpSnap(); // 재시작
 
   S.state = 'PLAYING';
@@ -1079,7 +1094,13 @@ function advanceOneStep(stair, isFork) {
   S.floor = stair.index;
   S.player.x = stair.x; S.player.y = stair.y;
   S.player.stepParity = 1 - S.player.stepParity;
-  S.player.animState = 'JUMP'; S.player.animTimer = 6;
+  // 호핑 연출 시작 (논리 좌표는 위에서 이미 확정 — 판정 0ms, 입력 차단 없음).
+  // 피버 2배속이면 체공 시간을 절반으로 압축 (minDuration 하한은 모듈이 보장).
+  const hopPose = heroHop.start(prevX, prevY, stair.x, stair.y, S.feverTimer > 0 ? 2 : 1);
+  if (S.player.animState !== 'PUNCH' && S.player.animState !== 'KICK') {
+    S.player.animState = 'JUMP';
+    S.player.animTimer = Math.max(1, Math.ceil(hopPose.duration * 60));
+  }
 
   if (stair.type === 'cracked' && !stair.collapsed && S.feverTimer <= 0) {
     stair.crackedSounded = true;
@@ -1157,6 +1178,7 @@ function advanceOneStep(stair, isFork) {
     S.lastBossCountdown = 0;
     const bType = getBossTypeForFloor(S.nextBossFloor);
     advanceBossFloor();
+    heroHop.snap(S.player.x, S.player.y); // 보스전 진입: 호핑 종료
     ensureStairs();
     startBossStage(bType);
     return;
@@ -1221,6 +1243,7 @@ function chooseForkByDirection(forkStair, dx) {
 
 function openShop() {
   clearPendingDir();
+  heroHop.snap(S.player.x, S.player.y); // 상점 진입: 호핑 종료
   S.state = 'SHOP';
   S.shopRefillUsed = false;
   shopOverlay.classList.add('hidden');
@@ -1427,6 +1450,7 @@ function triggerGameOver(reason, kind = 'fall', dir = S.player.dir, knockbackMul
     PixelFX.flyProp(S.player.x, S.player.y - 40, -moveDir, 0, 1.4, -7.6, 90); // 놀라서 갓이 튀어 오름
     PixelFX.flyProp(S.player.x + moveDir * 10, S.player.y - 26, moveDir, 3, 0.8, -4.6, 80); // 부적 놓침
   }
+  heroHop.snap(S.player.x, S.player.y); // 사망: 호핑 즉시 종료
   requestInterpSnap(); // DYING 진입 순간만 prev = curr 스냅 (이후 프레임은 120Hz 부드러운 보간)
   updatePanel();
 }
@@ -1478,6 +1502,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     S.player.dir = S.stairs[S.floor].dirFromPrev;
     S.cam.x = S.player.x;
     S.cam.y = S.player.y;
+    heroHop.snap(S.player.x, S.player.y); // 스테이지 전환/어시스트 점프: 호핑 종료
     requestInterpSnap();
     const bType = getBossTypeForFloor(S.nextBossFloor);
     advanceBossFloor();
@@ -1506,6 +1531,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
       ? S.stairs[S.floor + 1].dirFromPrev : S.player.dir;
     S.cam.x = S.player.x;
     S.cam.y = S.player.y;
+    heroHop.snap(S.player.x, S.player.y); // 스테이지 전환/어시스트 점프: 호핑 종료
     requestInterpSnap();
     steamLastBroadcastFloor = -1;
     steamBroadcastFloor();
@@ -1527,6 +1553,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
 function updateFixed(dt) {
   if (S.paused) return; // 일시정지: 로직 전체 동결 (렌더는 계속)
   S.tickCount++;
+  heroHop.update(dt); // 호핑 연출 진행 (히트스톱 중에도 착지까지 진행)
   steamBroadcastFloor(); // STEAM PATCH: wing HUD sync (no-op without stage targets)
   steamUpdateBarrage(dt); // STEAM PATCH: final-stage barrage flag/stub
   Lighting.update(dt);
@@ -1701,6 +1728,7 @@ function updateFixed(dt) {
         }
         S.afterimages.push({ x: S.player.x, y: S.player.y, life: 10, kind: 'lightning' });
         S.floor = target.index; S.player.x = target.x; S.player.y = target.y; S.player.dir = target.dirFromPrev;
+        heroHop.snap(S.player.x, S.player.y); // 번개 돌진은 자체 연출 — 호핑 미사용
         requestInterpSnap(); // 번개 돌진 한 칸 이동
         SFX.step(S.combo + S.autoMove.stepIdx);
         S.autoMove.stepIdx++; S.autoMove.remaining--;
@@ -1725,7 +1753,7 @@ function updateFixed(dt) {
 
         if (S.floor >= S.nextBossFloor) {
           const bt = getBossTypeForFloor(S.nextBossFloor);
-          advanceBossFloor(); startBossStage(bt);
+          advanceBossFloor(); heroHop.snap(S.player.x, S.player.y); startBossStage(bt);
         } else if (S.floor >= S.nextShopFloor) {
           S.nextShopFloor += SHOP_INTERVAL; S.isBossShop = false; openShop();
         }
@@ -2290,7 +2318,20 @@ function render() {
   });
   const heroScale = VIEWPORT_CFG.heroScale || 1; // 도사는 계단보다 한 단계 크게 (발밑 기준 확대, 판정 좌표 불변)
   LightningDashFX.drawAura(ox, oy, 'back', heroScale);
-  drawRaymanHero(ox + S.player.x, oy + S.player.y, heroScale);
+  // 호핑 중이면 보이는 위치는 호핑 포즈(정수 정렬), 그림자는 지면 투영점에 고정.
+  // 비활성 시 기존 렌더 보간 좌표 그대로 (착지점=논리 좌표라 이음매 없음).
+  const hopPose = heroHop.getPose();
+  if (hopPose.active && S.state !== 'DYING' && S.state !== 'GAMEOVER') {
+    drawRaymanHero(ox + hopPose.x, oy + hopPose.y, heroScale, {
+      airborne: hopPose.isAirborne,
+      hopT: hopPose.t,
+      shadowX: ox + hopPose.shadowX,
+      shadowY: oy + hopPose.shadowY,
+      showShadow: hopPose.showShadow,
+    });
+  } else {
+    drawRaymanHero(ox + S.player.x, oy + S.player.y, heroScale);
+  }
   LightningDashFX.drawAura(ox, oy, 'front', heroScale);
   // (기존 지그재그 사각형 번개 drawLightningBolt는 pixelfx thunderclap/lightning-strike로 대체되어 그리지 않음)
   drawShieldShards(ox, oy);
@@ -2441,6 +2482,7 @@ btnRestart.addEventListener('click', (e) => { e.preventDefault(); startGame(); }
 const launchBossTest = (type) => {
   if (typeof window !== 'undefined' && window.innerWidth <= 820 && balancePanel) balancePanel.classList.add('collapsed');
   S.cardUI = createEmptyCardUI();
+  heroHop.snap(S.player.x, S.player.y); // 보스전 진입: 호핑 종료
   startBossStage(type);
 };
 if (btnTestBoss0) btnTestBoss0.addEventListener('click', () => launchBossTest('gold_toad'));
@@ -2462,6 +2504,7 @@ if (btnTestForkCard) {
       forkStair.chosen = null;
       S.state = 'PLAYING';
       S.player.x = cur.x; S.player.y = cur.y; S.cam.x = cur.x; S.cam.y = cur.y;
+      heroHop.snap(S.player.x, S.player.y);
       requestInterpSnap();
       updatePanel();
     }
@@ -2932,6 +2975,7 @@ S.player.y = S.stairs[0].y;
 S.player.dir = S.stairs[1].dirFromPrev;
 S.cam.x = S.player.x;
 S.cam.y = S.player.y;
+heroHop.snap(S.player.x, S.player.y);
 updateVibButtonUI();
 updateLightButtonUI();
 updatePanel();

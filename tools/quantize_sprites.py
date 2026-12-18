@@ -2,8 +2,8 @@
 """quantize_sprites.py — palette_master_32.json 마스터 팔레트 양자화 + 커밋 게이트.
 
 ART_RULES Layer 2 v1 (2026-12-18): CELL_SIZE=64, 출력은 64의 배수,
-마젠타 프린지/반투명/셀 크기 게이트. 키 컬러 4색 확정 전에는
-palette_master_32.json의 colors가 비어 있어 양자화가 중단된다(임의 확정 금지).
+마젠타 프린지/반투명/셀 크기 게이트. 키 컬러 4색은 A안(Royal Crimson)
+확정(2026-12-18), 32색 전체(colors) 수신 전까지 양자화는 중단된다.
 
 사용법: python tools/quantize_sprites.py staged_assets/hero_idle_cells.png -o assets/sprites/hero_idle.png
         python tools/quantize_sprites.py --check assets/sprites/hero_idle.png
@@ -50,7 +50,7 @@ def gate(img: Image.Image, cell: int = CELL_SIZE) -> list:
 
 def quantize(img: Image.Image, palette) -> Image.Image:
     if not palette:
-        raise ValueError("palette_master_32.json colors가 비어 있습니다 — 키 컬러 4색 확정 후 채울 것 (TODO)")
+        raise ValueError("palette_master_32.json colors가 비어 있습니다 — 32색 전체 수신 후 채울 것")
     rgba = img.convert("RGBA")
     out = []
     for r, g, b, a in rgba.getdata():
