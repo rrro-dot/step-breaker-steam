@@ -2826,7 +2826,8 @@ function render() {
   }
   // Progress UI is single-source in the steam shell: the boss portrait
   // frame background gauge (DOM). No vertical rail, no top horizontal
-  // progress/time bars — the canvas top strip shows STAGE + number only.
+  // progress bar — the canvas top strip shows STAGE + number plus the
+  // time gauge bar (restored; it is not a progress gauge).
   const steamShell = typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__;
   if (!steamShell) {
     // 100층 단위 진행 바 (단청 띠 바로 아래) — mobile/endless only
@@ -2851,7 +2852,7 @@ function render() {
   const timeCol = S.feverTimer > 0 ? PAL.flameMid
     : S.timeGauge < 25 ? (S.tickCount % 12 < 6 ? PAL.trapMid : PAL.redBright)
     : PAL.goldMid;
-  if (!steamShell) drawGauge(tBarY, tBarH, S.timeGauge / 100, timeCol);
+  drawGauge(tBarY, tBarH, S.timeGauge / 100, timeCol); // time bar restored in steam shell too
   if (S.feverTimer > 0) {
     ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
     ctx.textAlign = 'center'; ctx.fillStyle = PAL.void;
