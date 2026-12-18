@@ -753,8 +753,8 @@ function createStair(idx) {
   if (isShopFloor) S.stairChunk = null;
 
   // STEAM PATCH (neutral data): scripted opening stages. Stage params may
-  // carry a tutorial spec (fixed direction pattern, then first 1-Hit
-  // enemies, then rhythm section) or a dash-lesson zone (turn/enemy cluster
+  // carry a tutorial spec (fixed direction pattern, then pure-stair
+  // random turns, then rhythm section) or a dash-lesson zone (turn/enemy cluster
   // where the lightning gauge first fills). No theme names, numbers only.
   if (steamStoryActive() && STEAM_STAGE_PARAMS) {
     const sIdx = steamStageIdxForFloor(idx);
@@ -770,14 +770,13 @@ function createStair(idx) {
         dir = (block % 2 === 0) ? 1 : -1;
         if (local % 5 === 0) dir = -dir;
       } else {
-        if (Math.random() < 0.34) dir = -dir;
+        // Pure-stair stage (enemy rates 0 in data): random turns only,
+        // no enemies/cracked/crumble anywhere in the tutorial stage.
+        const turnP = (sp.difficulty && Number.isFinite(sp.difficulty.turnRate))
+          ? sp.difficulty.turnRate : 0.34;
+        if (Math.random() < turnP) dir = -dir;
         if (prev.x > STEP_X * 4) dir = -1;
         if (prev.x < -STEP_X * 4) dir = 1;
-        // First 1-Hit enemy exactly at enemyFrom, then sparse 1-Hit only.
-        if (local === tut.enemyFrom
-            || (local > tut.enemyFrom && !prev.enemy && Math.random() < 0.14)) {
-          enemy = makeEnemy(Math.random() < 0.5 ? 'slime' : 'crate', 1);
-        }
       }
       return { index: idx, x: prev.x + dir * STEP_X, y: prev.y - stepY,
         dirFromPrev: dir, type: 'normal', crack: 0, collapsed: false,
@@ -888,14 +887,17 @@ function createStair(idx) {
   }
 
   let enemy = null;
-  if (idx === 4) enemy = makeEnemy('crate', 1);
+  const steamNoEnemies = steamDiff
+    && !((steamDiff.enemy1HitRate || 0) + (steamDiff.enemy2HitRate || 0) > 0);
+  if (steamNoEnemies) enemy = null; // data rate 0 is a guarantee, not a hint
+  else if (idx === 4) enemy = makeEnemy('crate', 1);
   else if (idx === 7) enemy = makeEnemy('slime', 1);
   else if (idx === 11) {
     // Tutorial heavy: story stages with enemy2HitRate 0 (1F) get a 1-Hit
     // enemy instead, so the data rate is guaranteed, not approximated.
     enemy = (steamDiff && !(steamDiff.enemy2HitRate > 0))
       ? makeEnemy('slime', 1) : makeEnemy('goblin', 2);
-  } else if (chunkForceEnemy) {
+  } else if (chunkForceEnemy && !steamNoEnemies) {
     // 몬스터 러시: 연속 적 배치. Story heavy share follows the stage
     // enemy2HitRate/(enemy1+enemy2) split (0 when the rate is 0);
     // endless keeps the cumulative-floor heavy curve.
@@ -943,7 +945,12 @@ function createStair(idx) {
     } else if (type === 'normal' && !enemy && !chunkForceEnemy
         && idx !== 4 && idx !== 7 && idx !== 11 && prev.type !== 'fork') {
       const r = Math.random();
-      const crumbleP = S.forkSafeFloors > 0 ? 0 : (steamLocal >= 10 ? 0.12 : 0);
+      // Crumble is the same hazard family as cracked (timed collapse),
+      // so in story it follows difficulty.crackedRate instead of the
+      // fixed 12%: zero crackedRate means zero crumble. Gold is a
+      // reward stair (recovery x1.3), so its 12% stays.
+      const crumbleP = (S.forkSafeFloors > 0 || steamLocal < 10) ? 0
+        : Math.min(0.12, (steamDiff.crackedRate || 0) * 0.5);
       if (r < crumbleP) type = 'crumble';
       else if (r < crumbleP + 0.12) type = 'gold';
     }

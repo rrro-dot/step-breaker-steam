@@ -111,12 +111,12 @@ export const STAGES_DATA = {
       "chapter": 1,
       "difficulty": {
         "carpetRate": 0.15,
-        "crackedRate": 0.028,
-        "enemy1HitRate": 0.119,
-        "enemy2HitRate": 0.0,
-        "enemyChainRate": 0.035,
-        "gaugeDrainMult": 0.782,
-        "turnRate": 0.32
+        "crackedRate": 0,
+        "enemy1HitRate": 0,
+        "enemy2HitRate": 0,
+        "enemyChainRate": 0,
+        "gaugeDrainMult": 0.78,
+        "turnRate": 0.3
       },
       "floorCode": "1-1",
       "gimmicks": {
@@ -143,7 +143,6 @@ export const STAGES_DATA = {
       },
       "tutorial": {
         "fixedUntil": 15,
-        "enemyFrom": 16,
         "rhythmFrom": 36
       }
     },
@@ -182,9 +181,9 @@ export const STAGES_DATA = {
       "chapter": 1,
       "difficulty": {
         "carpetRate": 0.15,
-        "crackedRate": 0.04,
-        "enemy1HitRate": 0.14,
-        "enemy2HitRate": 0.0,
+        "crackedRate": 0,
+        "enemy1HitRate": 0.18,
+        "enemy2HitRate": 0,
         "enemyChainRate": 0.05,
         "gaugeDrainMult": 0.85,
         "turnRate": 0.34
@@ -208,8 +207,8 @@ export const STAGES_DATA = {
         "zh-CN": "城门·客房"
       },
       "dashLesson": {
-        "zoneStart": 18,
-        "zoneEnd": 28
+        "zoneStart": 20,
+        "zoneEnd": 30
       }
     },
     {
@@ -246,10 +245,10 @@ export const STAGES_DATA = {
       "chapter": 2,
       "difficulty": {
         "carpetRate": 0.12,
-        "crackedRate": 0.042,
-        "enemy1HitRate": 0.187,
-        "enemy2HitRate": 0.021,
-        "enemyChainRate": 0.154,
+        "crackedRate": 0,
+        "enemy1HitRate": 0.17,
+        "enemy2HitRate": 0.056,
+        "enemyChainRate": 0.1,
         "gaugeDrainMult": 0.874,
         "turnRate": 0.36
       },
@@ -263,7 +262,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 2,
       "subStage": 1,
-      "targetFloors": 54,
+      "targetFloors": 55,
       "taunt": {
         "en": "Kid! Sit. In my hall, you eat before you climb.",
         "ko": "막내! 앉아. 내 연회장에서는 먹고 나서 올라가는 거다.",
@@ -312,10 +311,10 @@ export const STAGES_DATA = {
       "chapter": 2,
       "difficulty": {
         "carpetRate": 0.12,
-        "crackedRate": 0.06,
-        "enemy1HitRate": 0.22,
-        "enemy2HitRate": 0.03,
-        "enemyChainRate": 0.22,
+        "crackedRate": 0,
+        "enemy1HitRate": 0.2,
+        "enemy2HitRate": 0.08,
+        "enemyChainRate": 0.14,
         "gaugeDrainMult": 0.95,
         "turnRate": 0.38
       },
@@ -373,10 +372,10 @@ export const STAGES_DATA = {
       "chapter": 3,
       "difficulty": {
         "carpetRate": 0.08,
-        "crackedRate": 0.07,
-        "enemy1HitRate": 0.136,
-        "enemy2HitRate": 0.112,
-        "enemyChainRate": 0.084,
+        "crackedRate": 0.08,
+        "enemy1HitRate": 0.153,
+        "enemy2HitRate": 0.07,
+        "enemyChainRate": 0.098,
         "gaugeDrainMult": 0.92,
         "turnRate": 0.4
       },
@@ -390,7 +389,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 3,
       "subStage": 1,
-      "targetFloors": 58,
+      "targetFloors": 60,
       "taunt": {
         "en": "[PLACEHOLDER] Sylvia's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 실비아의 도발 대사 — Gemini 작성 예정",
@@ -441,9 +440,9 @@ export const STAGES_DATA = {
       "difficulty": {
         "carpetRate": 0.08,
         "crackedRate": 0.1,
-        "enemy1HitRate": 0.16,
-        "enemy2HitRate": 0.16,
-        "enemyChainRate": 0.12,
+        "enemy1HitRate": 0.18,
+        "enemy2HitRate": 0.1,
+        "enemyChainRate": 0.14,
         "gaugeDrainMult": 1.0,
         "turnRate": 0.42
       },
@@ -500,10 +499,10 @@ export const STAGES_DATA = {
       "chapter": 4,
       "difficulty": {
         "carpetRate": 0.05,
-        "crackedRate": 0.084,
+        "crackedRate": 0.098,
         "enemy1HitRate": 0.153,
         "enemy2HitRate": 0.084,
-        "enemyChainRate": 0.098,
+        "enemyChainRate": 0.14,
         "gaugeDrainMult": 0.966,
         "turnRate": 0.42
       },
@@ -517,7 +516,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 4,
       "subStage": 1,
-      "targetFloors": 61,
+      "targetFloors": 65,
       "taunt": {
         "en": "[PLACEHOLDER] Nox's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 녹스의 도발 대사 — Gemini 작성 예정",
@@ -566,10 +565,10 @@ export const STAGES_DATA = {
       "chapter": 4,
       "difficulty": {
         "carpetRate": 0.05,
-        "crackedRate": 0.12,
+        "crackedRate": 0.14,
         "enemy1HitRate": 0.18,
         "enemy2HitRate": 0.12,
-        "enemyChainRate": 0.14,
+        "enemyChainRate": 0.2,
         "gaugeDrainMult": 1.05,
         "turnRate": 0.44
       },
@@ -627,11 +626,11 @@ export const STAGES_DATA = {
       "chapter": 5,
       "difficulty": {
         "carpetRate": 0.1,
-        "crackedRate": 0.196,
+        "crackedRate": 0.14,
         "enemy1HitRate": 0.153,
-        "enemy2HitRate": 0.098,
-        "enemyChainRate": 0.112,
-        "gaugeDrainMult": 1.058,
+        "enemy2HitRate": 0.112,
+        "enemyChainRate": 0.126,
+        "gaugeDrainMult": 1.03,
         "turnRate": 0.44
       },
       "floorCode": "5-1",
@@ -644,7 +643,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 5,
       "subStage": 1,
-      "targetFloors": 65,
+      "targetFloors": 70,
       "taunt": {
         "en": "[PLACEHOLDER] Camilla's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 카밀라의 도발 대사 — Gemini 작성 예정",
@@ -694,11 +693,11 @@ export const STAGES_DATA = {
       "chapter": 5,
       "difficulty": {
         "carpetRate": 0.1,
-        "crackedRate": 0.28,
+        "crackedRate": 0.2,
         "enemy1HitRate": 0.18,
-        "enemy2HitRate": 0.14,
-        "enemyChainRate": 0.16,
-        "gaugeDrainMult": 1.15,
+        "enemy2HitRate": 0.16,
+        "enemyChainRate": 0.18,
+        "gaugeDrainMult": 1.12,
         "turnRate": 0.46
       },
       "floorCode": "5-2",
@@ -754,11 +753,11 @@ export const STAGES_DATA = {
       "chapter": 6,
       "difficulty": {
         "carpetRate": 0.08,
-        "crackedRate": 0.126,
+        "crackedRate": 0.14,
         "enemy1HitRate": 0.17,
-        "enemy2HitRate": 0.105,
-        "enemyChainRate": 0.126,
-        "gaugeDrainMult": 1.104,
+        "enemy2HitRate": 0.112,
+        "enemyChainRate": 0.14,
+        "gaugeDrainMult": 1.12,
         "turnRate": 0.6
       },
       "floorCode": "6-1",
@@ -771,7 +770,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 6,
       "subStage": 1,
-      "targetFloors": 68,
+      "targetFloors": 72,
       "taunt": {
         "en": "[PLACEHOLDER] Seolhwa's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 설화의 도발 대사 — Gemini 작성 예정",
@@ -820,11 +819,11 @@ export const STAGES_DATA = {
       "chapter": 6,
       "difficulty": {
         "carpetRate": 0.08,
-        "crackedRate": 0.18,
+        "crackedRate": 0.2,
         "enemy1HitRate": 0.2,
-        "enemy2HitRate": 0.15,
-        "enemyChainRate": 0.18,
-        "gaugeDrainMult": 1.2,
+        "enemy2HitRate": 0.16,
+        "enemyChainRate": 0.2,
+        "gaugeDrainMult": 1.22,
         "turnRate": 0.62
       },
       "floorCode": "6-2",
@@ -880,12 +879,12 @@ export const STAGES_DATA = {
       "chapter": 7,
       "difficulty": {
         "carpetRate": 0.1,
-        "crackedRate": 0.168,
+        "crackedRate": 0.154,
         "enemy1HitRate": 0.153,
-        "enemy2HitRate": 0.168,
-        "enemyChainRate": 0.154,
-        "gaugeDrainMult": 1.178,
-        "turnRate": 0.5
+        "enemy2HitRate": 0.154,
+        "enemyChainRate": 0.196,
+        "gaugeDrainMult": 1.196,
+        "turnRate": 0.52
       },
       "floorCode": "7-1",
       "gimmicks": {
@@ -897,7 +896,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 7,
       "subStage": 1,
-      "targetFloors": 72,
+      "targetFloors": 75,
       "taunt": {
         "en": "[PLACEHOLDER] Valkyria's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 발키리아의 도발 대사 — Gemini 작성 예정",
@@ -946,12 +945,12 @@ export const STAGES_DATA = {
       "chapter": 7,
       "difficulty": {
         "carpetRate": 0.1,
-        "crackedRate": 0.24,
+        "crackedRate": 0.22,
         "enemy1HitRate": 0.18,
-        "enemy2HitRate": 0.24,
-        "enemyChainRate": 0.22,
-        "gaugeDrainMult": 1.28,
-        "turnRate": 0.52
+        "enemy2HitRate": 0.22,
+        "enemyChainRate": 0.28,
+        "gaugeDrainMult": 1.3,
+        "turnRate": 0.54
       },
       "floorCode": "7-2",
       "gimmicks": {
@@ -1009,9 +1008,9 @@ export const STAGES_DATA = {
         "carpetRate": 0.12,
         "crackedRate": 0.182,
         "enemy1HitRate": 0.17,
-        "enemy2HitRate": 0.182,
-        "enemyChainRate": 0.175,
-        "gaugeDrainMult": 1.242,
+        "enemy2HitRate": 0.168,
+        "enemyChainRate": 0.21,
+        "gaugeDrainMult": 1.27,
         "turnRate": 0.54
       },
       "floorCode": "8-1",
@@ -1024,7 +1023,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 8,
       "subStage": 1,
-      "targetFloors": 76,
+      "targetFloors": 78,
       "taunt": {
         "en": "[PLACEHOLDER] Seraphina's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 세라피나의 도발 대사 — Gemini 작성 예정",
@@ -1076,16 +1075,16 @@ export const STAGES_DATA = {
         "carpetRate": 0.12,
         "crackedRate": 0.26,
         "enemy1HitRate": 0.2,
-        "enemy2HitRate": 0.26,
-        "enemyChainRate": 0.25,
-        "gaugeDrainMult": 1.35,
+        "enemy2HitRate": 0.24,
+        "enemyChainRate": 0.3,
+        "gaugeDrainMult": 1.38,
         "turnRate": 0.56
       },
       "floorCode": "8-2",
       "gimmicks": {
         "assistAfterFails": 5,
         "barrageMode": false,
-        "darknessMode": false
+        "darknessMode": true
       },
       "id": "8-2",
       "lightningUnlocked": true,
@@ -1133,12 +1132,12 @@ export const STAGES_DATA = {
       "chapter": 9,
       "difficulty": {
         "carpetRate": 0.2,
-        "crackedRate": 0.14,
-        "enemy1HitRate": 0.102,
-        "enemy2HitRate": 0.084,
-        "enemyChainRate": 0.105,
-        "gaugeDrainMult": 1.15,
-        "turnRate": 0.48
+        "crackedRate": 0.168,
+        "enemy1HitRate": 0.153,
+        "enemy2HitRate": 0.14,
+        "enemyChainRate": 0.182,
+        "gaugeDrainMult": 1.21,
+        "turnRate": 0.5
       },
       "floorCode": "9-1",
       "gimmicks": {
@@ -1198,12 +1197,12 @@ export const STAGES_DATA = {
       "chapter": 9,
       "difficulty": {
         "carpetRate": 0.2,
-        "crackedRate": 0.2,
-        "enemy1HitRate": 0.12,
-        "enemy2HitRate": 0.12,
-        "enemyChainRate": 0.15,
-        "gaugeDrainMult": 1.25,
-        "turnRate": 0.5
+        "crackedRate": 0.24,
+        "enemy1HitRate": 0.18,
+        "enemy2HitRate": 0.2,
+        "enemyChainRate": 0.26,
+        "gaugeDrainMult": 1.32,
+        "turnRate": 0.52
       },
       "floorCode": "9-2",
       "gimmicks": {
@@ -1239,7 +1238,7 @@ export const META_UNLOCKS = STAGES_DATA.metaUnlocks || [];
 export const STAGE_TARGETS = STAGES.map((s) => s.targetFloors);
 
 // Cumulative target floor per stage:
-// [50, 120, 174, 249, 307, 387, 448, 533, 598, 688, 756, 851, 923, 1023, 1099, 1204, 1284, 1394]
+// [50, 120, 175, 250, 310, 390, 455, 540, 610, 700, 772, 867, 942, 1042, 1120, 1225, 1305, 1415]
 export const BOSS_FLOORS = STAGES.reduce((acc, s) => {
   acc.push((acc[acc.length - 1] || 0) + s.targetFloors);
   return acc;
