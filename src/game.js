@@ -311,7 +311,7 @@ function steamStartBossAtFloor(floor) {
   ensureStairs();
   if (cfg) {
     startBossStage(type, cfg.patternTier || 0,
-      { hp: cfg.hp, timeLimitSec: cfg.timeLimitSec });
+      { hp: cfg.hp, timeLimitSec: cfg.timeLimitSec, introDur: 1.1 });
   } else {
     startBossStage(type);
   }
@@ -751,6 +751,51 @@ function createStair(idx) {
 
   const isShopFloor = idx >= SHOP_FIRST && (idx - SHOP_FIRST) % SHOP_INTERVAL === 0;
   if (isShopFloor) S.stairChunk = null;
+
+  // STEAM PATCH (neutral data): scripted opening stages. Stage params may
+  // carry a tutorial spec (fixed direction pattern, then first 1-Hit
+  // enemies, then rhythm section) or a dash-lesson zone (turn/enemy cluster
+  // where the lightning gauge first fills). No theme names, numbers only.
+  if (steamStoryActive() && STEAM_STAGE_PARAMS) {
+    const sIdx = steamStageIdxForFloor(idx);
+    const sp = STEAM_STAGE_PARAMS[sIdx];
+    const local = idx - steamStageStartFloor(sIdx);
+    if (sp && sp.tutorial && local >= 1) {
+      const tut = sp.tutorial;
+      let dir = prev.dirFromPrev;
+      let enemy = null;
+      if (local <= tut.fixedUntil) {
+        // Straight 4, turn 1, repeat (turn on every 5th stair).
+        const block = Math.floor((local - 1) / 5);
+        dir = (block % 2 === 0) ? 1 : -1;
+        if (local % 5 === 0) dir = -dir;
+      } else {
+        if (Math.random() < 0.34) dir = -dir;
+        if (prev.x > STEP_X * 4) dir = -1;
+        if (prev.x < -STEP_X * 4) dir = 1;
+        // First 1-Hit enemy exactly at enemyFrom, then sparse 1-Hit only.
+        if (local === tut.enemyFrom
+            || (local > tut.enemyFrom && !prev.enemy && Math.random() < 0.14)) {
+          enemy = makeEnemy(Math.random() < 0.5 ? 'slime' : 'crate', 1);
+        }
+      }
+      return { index: idx, x: prev.x + dir * STEP_X, y: prev.y - stepY,
+        dirFromPrev: dir, type: 'normal', crack: 0, collapsed: false,
+        enemy, hourglass: false, pattern: null };
+    }
+    if (sp && sp.dashLesson && local >= sp.dashLesson.zoneStart
+        && local <= sp.dashLesson.zoneEnd) {
+      // Hospitality cluster: frequent turns + 1-Hit enemies to dash through.
+      let dir = (local % 2 === 0) ? -prev.dirFromPrev : prev.dirFromPrev;
+      if (prev.x > STEP_X * 4) dir = -1;
+      if (prev.x < -STEP_X * 4) dir = 1;
+      const enemy = (local % 3 === 1)
+        ? makeEnemy(Math.random() < 0.5 ? 'slime' : 'crate', 1) : null;
+      return { index: idx, x: prev.x + dir * STEP_X, y: prev.y - stepY,
+        dirFromPrev: dir, type: 'normal', crack: 0, collapsed: false,
+        enemy, hourglass: false, pattern: null };
+    }
+  }
 
   // 패턴 청크 생성기 (좌/우 직선 질주, 지그재그, 더블 스텝, 몬스터 러시)
   // STEAM PATCH: in story mode the stage difficulty is authoritative.
@@ -1765,9 +1810,9 @@ function steamBroadcastFloor() {
   // Stage-local progress for the wing standing phases (0~49/50~84/85~100%).
   let progressFloor = S.floor % 100, targetFloor = 100;
   if (!steamEndlessMode && STEAM_STAGE_TARGETS[stageIndex] !== undefined) {
-    const prev = stageIndex > 0 ? STEAM_STAGE_TARGETS[stageIndex - 1] : 0;
-    progressFloor = Math.max(0, S.floor - prev);
-    targetFloor = Math.max(1, STEAM_STAGE_TARGETS[stageIndex] - prev);
+    const start = steamStageStartFloor(stageIndex);
+    progressFloor = Math.max(0, S.floor - start);
+    targetFloor = Math.max(1, STEAM_STAGE_TARGETS[stageIndex]);
   }
   window.dispatchEvent(new CustomEvent('steam:floor-changed',
     { detail: { floor: S.floor, nextBossFloor: S.nextBossFloor, stageIndex,
@@ -1846,6 +1891,13 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     steamLastBroadcastFloor = -1;
     steamBroadcastFloor();
     updatePanel();
+  });
+  window.addEventListener('steam:boss-intro-skip', () => {
+    if (S.state === 'BOSS_INTRO') boss.introTimer = Math.min(boss.introTimer, 0.01);
+  });
+  window.addEventListener('steam:hitstop', (e) => {
+    const sec = e.detail && Number(e.detail.sec);
+    if (Number.isFinite(sec) && sec > 0) S.hitStopTimer = Math.max(S.hitStopTimer, sec);
   });
   window.addEventListener('steam:start-endless', () => {
     steamEndlessMode = true;
@@ -2622,6 +2674,21 @@ function render() {
       }
     } else {
       drawStair(st, ox, oy, i === S.floor + 1, isTele && i > S.floor && i <= S.floor + wSteps);
+    }
+    // Tutorial keycap hints: [<-]/[->] on the next 3 stairs of the fixed
+    // opening pattern (canvas rects + text, integer coords, no alpha).
+    if (steamStoryActive() && STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[0]
+        && STEAM_STAGE_PARAMS[0].tutorial && S.state === 'PLAYING'
+        && i > S.floor && i <= S.floor + 3
+        && i <= STEAM_STAGE_PARAMS[0].tutorial.fixedUntil) {
+      const kx = Math.round(ox + st.x), ky = Math.round(oy + st.y);
+      rect(kx - 11, ky - 30, 22, 15, PAL.bgLight);
+      rect(kx - 11, ky - 30, 22, 2, PAL.goldHi);
+      rect(kx - 11, ky - 17, 22, 2, PAL.goldHi);
+      ctx.fillStyle = PAL.white;
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(st.dirFromPrev < 0 ? '←' : '→', kx, ky - 22);
     }
   }
   // 3패스: 졸개 (1.5배 · 위 계단부터 아래로 = 화면 아래 졸개가 앞)

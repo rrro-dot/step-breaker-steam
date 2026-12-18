@@ -218,7 +218,7 @@ function startBossStage(bossType, loopOverride = null, options = null) {
   boss.hp = boss.maxHp;
   broadcastBossHp();
   boss.timeLeft = boss.maxTime;
-  boss.introTimer = BOSS_CUTIN_DUR; boss.outroTimer = 0; boss.outroResult = null; boss.dropY = -160;
+  boss.introTimer = (options && Number.isFinite(options.introDur) && options.introDur > 0) ? options.introDur : BOSS_CUTIN_DUR; boss.outroTimer = 0; boss.outroResult = null; boss.dropY = -160;
   boss.hitCount = 0; boss.lastInputDir = 0; boss.stunTimer = 0; boss.whiteFlash = 0; boss.hurtShake = 0; boss.lightningBoltTimer = 0;
   boss.guardSide = 0; boss.guardTimer = 0; boss.guardWarnSide = 0; boss.guardWarnTimer = 0;
   boss.guardCooldown = rollGuardCooldown(bossLoop); boss.armorStage = 0;

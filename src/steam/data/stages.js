@@ -128,7 +128,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": false,
       "stageNum": 1,
       "subStage": 1,
-      "targetFloors": 20,
+      "targetFloors": 50,
       "taunt": {
         "en": "Your Highness?! No running on the stairs! And your milk?!",
         "ko": "도련님?! 계단에서 뛰시면 안 돼요! 우유는요, 우유!",
@@ -140,6 +140,11 @@ export const STAGES_DATA = {
         "en": "Gate & Guestroom",
         "ko": "성문 · 객실",
         "zh-CN": "城门·客房"
+      },
+      "tutorial": {
+        "fixedUntil": 15,
+        "enemyFrom": 16,
+        "rhythmFrom": 36
       }
     },
     {
@@ -194,13 +199,17 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 1,
       "subStage": 2,
-      "targetFloors": 30,
+      "targetFloors": 70,
       "themeZone": "zone1_hall",
       "type": "boss",
       "zoneName": {
         "en": "Gate & Guestroom",
         "ko": "성문 · 객실",
         "zh-CN": "城门·客房"
+      },
+      "dashLesson": {
+        "zoneStart": 18,
+        "zoneEnd": 28
       }
     },
     {
@@ -254,7 +263,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 2,
       "subStage": 1,
-      "targetFloors": 22,
+      "targetFloors": 54,
       "taunt": {
         "en": "Kid! Sit. In my hall, you eat before you climb.",
         "ko": "막내! 앉아. 내 연회장에서는 먹고 나서 올라가는 거다.",
@@ -320,7 +329,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 2,
       "subStage": 2,
-      "targetFloors": 34,
+      "targetFloors": 75,
       "themeZone": "zone1_hall",
       "type": "boss",
       "zoneName": {
@@ -381,7 +390,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 3,
       "subStage": 1,
-      "targetFloors": 24,
+      "targetFloors": 58,
       "taunt": {
         "en": "[PLACEHOLDER] Sylvia's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 실비아의 도발 대사 — Gemini 작성 예정",
@@ -448,7 +457,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 3,
       "subStage": 2,
-      "targetFloors": 38,
+      "targetFloors": 80,
       "themeZone": "zone2_tower",
       "type": "boss",
       "zoneName": {
@@ -508,7 +517,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 4,
       "subStage": 1,
-      "targetFloors": 26,
+      "targetFloors": 61,
       "taunt": {
         "en": "[PLACEHOLDER] Nox's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 녹스의 도발 대사 — Gemini 작성 예정",
@@ -574,7 +583,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 4,
       "subStage": 2,
-      "targetFloors": 42,
+      "targetFloors": 85,
       "themeZone": "zone2_tower",
       "type": "boss",
       "zoneName": {
@@ -635,7 +644,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 5,
       "subStage": 1,
-      "targetFloors": 28,
+      "targetFloors": 65,
       "taunt": {
         "en": "[PLACEHOLDER] Camilla's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 카밀라의 도발 대사 — Gemini 작성 예정",
@@ -702,7 +711,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 5,
       "subStage": 2,
-      "targetFloors": 46,
+      "targetFloors": 90,
       "themeZone": "zone3_sanctum",
       "type": "boss",
       "zoneName": {
@@ -762,7 +771,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 6,
       "subStage": 1,
-      "targetFloors": 30,
+      "targetFloors": 68,
       "taunt": {
         "en": "[PLACEHOLDER] Seolhwa's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 설화의 도발 대사 — Gemini 작성 예정",
@@ -828,7 +837,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 6,
       "subStage": 2,
-      "targetFloors": 50,
+      "targetFloors": 95,
       "themeZone": "zone3_sanctum",
       "type": "boss",
       "zoneName": {
@@ -888,7 +897,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 7,
       "subStage": 1,
-      "targetFloors": 33,
+      "targetFloors": 72,
       "taunt": {
         "en": "[PLACEHOLDER] Valkyria's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 발키리아의 도발 대사 — Gemini 작성 예정",
@@ -954,7 +963,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 7,
       "subStage": 2,
-      "targetFloors": 54,
+      "targetFloors": 100,
       "themeZone": "zone3_sanctum",
       "type": "boss",
       "zoneName": {
@@ -1015,7 +1024,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 8,
       "subStage": 1,
-      "targetFloors": 36,
+      "targetFloors": 76,
       "taunt": {
         "en": "[PLACEHOLDER] Seraphina's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 세라피나의 도발 대사 — Gemini 작성 예정",
@@ -1082,7 +1091,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 8,
       "subStage": 2,
-      "targetFloors": 57,
+      "targetFloors": 105,
       "themeZone": "zone4_throne",
       "type": "boss",
       "zoneName": {
@@ -1141,7 +1150,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 9,
       "subStage": 1,
-      "targetFloors": 42,
+      "targetFloors": 80,
       "taunt": {
         "en": "[PLACEHOLDER] The King (Father)'s taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 폐하 (아버지)의 도발 대사 — Gemini 작성 예정",
@@ -1207,7 +1216,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 9,
       "subStage": 2,
-      "targetFloors": 60,
+      "targetFloors": 110,
       "themeZone": "zone4_throne",
       "type": "boss",
       "zoneName": {
@@ -1230,8 +1239,7 @@ export const META_UNLOCKS = STAGES_DATA.metaUnlocks || [];
 export const STAGE_TARGETS = STAGES.map((s) => s.targetFloors);
 
 // Cumulative target floor per stage:
-// [20, 50, 72, 106, 130, 168, 194, 236, 264, 310, 340, 390, 423, 477,
-//  513, 570, 612, 672]
+// [50, 120, 174, 249, 307, 387, 448, 533, 598, 688, 756, 851, 923, 1023, 1099, 1204, 1284, 1394]
 export const BOSS_FLOORS = STAGES.reduce((acc, s) => {
   acc.push((acc[acc.length - 1] || 0) + s.targetFloors);
   return acc;
@@ -1262,6 +1270,8 @@ export const STAGE_PARAMS = STAGES.map((s) => ({
     patternTier: s.boss.patternTier || 0,
   },
   skinKey: s.themeZone,
+  tutorial: s.tutorial ? { ...s.tutorial } : null,
+  dashLesson: s.dashLesson ? { ...s.dashLesson } : null,
 }));
 
 // Which story stage a given absolute floor belongs to, plus in-stage progress.

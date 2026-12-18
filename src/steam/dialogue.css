@@ -20,3 +20,6 @@
 @keyframes dlgStamp{to{transform:translate(-50%,-50%) rotate(-12deg) scale(1)}}
 #dlgToast{position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:76;display:none;background:var(--royal-gold,#F2C244);color:var(--royal-black,#181326);font-size:1.5cqw;font-weight:1000;border-radius:999px;padding:.8cqw 1.8cqw;box-shadow:0 .6cqw 2cqw rgba(0,0,0,.45)}
 #dlgToast.go{display:block}
+
+#dlgOverlay.open #dlgBox{animation:dlgSlideUp .35s ease-out}
+@keyframes dlgSlideUp{from{transform:translateY(3cqw);opacity:0}to{transform:none;opacity:1}}

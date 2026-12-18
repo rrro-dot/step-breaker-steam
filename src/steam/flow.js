@@ -85,7 +85,18 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   banner.id = 'flowBanner';
   const nextBtn = document.createElement('button');
   nextBtn.id = 'flowNextBtn'; nextBtn.type = 'button';
-  stage.append(ov, directBtn, tutorial, taunt, banner, nextBtn);
+  // Scene-transition banners (stage start / boss WARNING / CLEAR stamp)
+  // + cinematic letterbox bars. z-index 30 per spec, pointer-events none.
+  const scene = document.createElement('div');
+  scene.id = 'flowSceneBanner';
+  scene.innerHTML = '<div class="scene-kicker"></div><div class="scene-title"></div>'
+    + '<div class="scene-sub"></div>';
+  const letterTop = document.createElement('div');
+  letterTop.id = 'flowLetterTop'; letterTop.className = 'flow-letterbox top';
+  const letterBot = document.createElement('div');
+  letterBot.id = 'flowLetterBot'; letterBot.className = 'flow-letterbox bot';
+  stage.append(ov, directBtn, tutorial, taunt, banner, nextBtn,
+    scene, letterTop, letterBot);
   const panel = $('flowPanel');
 
   let state = 'TITLE_MENU';
@@ -100,6 +111,32 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   let pauseOpen = false;
   let bannerTimer = null;
   let tauntTimer = null;
+  let sceneTimer = null;
+  let letterTimer = null;
+  let lastStartedStage = -1;
+  // Boss archetype hint by neutral engine pattern key.
+  const ARCHETYPE = { gold_toad: 'RUSH!', iron_giant: 'PARRY!',
+    slime_king: 'RHYTHM!', bomb_lord: 'RUSH!' };
+  function showScene(kind, kicker, title, sub, ms) {
+    scene.className = `open ${kind}`;
+    scene.querySelector('.scene-kicker').textContent = kicker || '';
+    scene.querySelector('.scene-title').textContent = title || '';
+    scene.querySelector('.scene-sub').textContent = sub || '';
+    if (sceneTimer) clearTimeout(sceneTimer);
+    sceneTimer = setTimeout(() => { scene.className = ''; }, ms);
+  }
+  function hideScene(kind) {
+    if (kind && !scene.classList.contains(kind)) return;
+    scene.className = '';
+    if (sceneTimer) clearTimeout(sceneTimer);
+  }
+  function showLetterbox(ms) {
+    letterTop.classList.add('open'); letterBot.classList.add('open');
+    if (letterTimer) clearTimeout(letterTimer);
+    letterTimer = setTimeout(() => {
+      letterTop.classList.remove('open'); letterBot.classList.remove('open');
+    }, ms);
+  }
 
   const save = () => store.load();
   // Permanent ability unlocks (stages.json metaUnlocks is the order source).
@@ -314,6 +351,11 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     nextBtn.classList.remove('open');
     taunt.classList.remove('open');
     setState('STAGE_CLIMB');
+    const sd = stageData(stageIndex);
+    const isRetry = lastStartedStage === stageIndex;
+    lastStartedStage = stageIndex;
+    showScene('stage', `CHAPTER ${sd.chapter}`, `STAGE ${sd.id}`,
+      `GOAL : ${sd.targetFloors}F`, isRetry ? 300 : 900);
     if (stageData(stageIndex).id === '1-2') grantUnlock('lightning_dash');
     dispatchMetaUnlocks(false);
     window.dispatchEvent(new CustomEvent('steam:start-stage',
@@ -421,6 +463,12 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   window.addEventListener('steam:boss-intro', () => {
     if (mode !== 'story') return;
     setState('BOSS_INTRO');
+    const sd = stageData(stageIndex);
+    showScene('warning', 'WARNING // BOSS', pick(sd.boss.name),
+      ARCHETYPE[sd.boss.patternKey] || 'RUSH!', 1100);
+    stage.classList.remove('scene-shake'); void stage.offsetWidth;
+    stage.classList.add('scene-shake');
+    setTimeout(() => stage.classList.remove('scene-shake'), 180);
     const lines = flowText.bossIntro
       && flowText.bossIntro[stageData(stageIndex).boss.dialogueId];
     if (lines && lines.length) {
@@ -457,7 +505,15 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     if (s) {
       store.update((sv) => { sv.reachedDialogue[s.id] = true; });
     }
-    if (mode === 'story') setState('VICTORY_TALK');
+    if (mode === 'story') {
+      setState('VICTORY_TALK');
+      if (e.detail.auto && !e.detail.direct) {
+        window.dispatchEvent(new CustomEvent('steam:hitstop',
+          { detail: { sec: 0.4 } }));
+        showScene('clear', '', 'CLEAR!', '', 1000);
+        showLetterbox(1400);
+      }
+    }
   });
   window.addEventListener('steam:dialogue-closed', (e) => {
     if (mode !== 'story' || !e.detail) return;
@@ -508,6 +564,14 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     }, true);
   }
   document.addEventListener('keydown', (e) => {
+    if (['ArrowLeft', 'ArrowRight', 'a', 'd', 'A', 'D'].includes(e.key)) {
+      hideScene('stage'); // first direction input cancels stage banner
+    }
+    if (scene.classList.contains('warning')
+        && (e.key === ' ' || e.key === 'Enter')) {
+      hideScene('warning');
+      window.dispatchEvent(new CustomEvent('steam:boss-intro-skip'));
+    }
     if (e.defaultPrevented) return; // dialogue layer already consumed this key
     const dlgOpen = document.getElementById('dlgOverlay')
       && document.getElementById('dlgOverlay').classList.contains('open');
