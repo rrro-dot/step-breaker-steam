@@ -56,7 +56,7 @@ function resolveBossSpriteSlot(bossType) {
 }
 
 let boss = {
-  type: 'iron_giant', loop: 0, name: '', introSub: '', hp: 28, maxHp: 28, timeLeft: 11, maxTime: 11,
+  type: 'iron_giant', loop: 0, actionTier: 0, // story 3·6·9 milestone tier (hook) name: '', introSub: '', hp: 28, maxHp: 28, timeLeft: 11, maxTime: 11,
   introTimer: 0, outroTimer: 0, outroResult: null, dropY: -180,
   hitCount: 0, lastInputDir: 0, stunTimer: 0, whiteFlash: 0, hurtShake: 0, lightningBoltTimer: 0,
   // 도깨비 대왕 (iron_giant) 불방망이 방어 상태
@@ -180,6 +180,11 @@ function startBossStage(bossType, loopOverride = null, options = null) {
 
   boss.type = bossType;
   boss.loop = bossLoop;
+  // Story action-milestone tier (1 RUSH / 2 PARRY / 3 RHYTHM): carried as
+  // data/hook for cumulative rule layering; the existing per-pattern
+  // mechanics (mash / parry / kickback) already cover the base rules.
+  boss.actionTier = (options && Number.isFinite(options.actionTier))
+    ? options.actionTier : 0;
   if (isToad) {
     boss.name = bossLoop >= 1 ? `욕심쟁이 금두꺼비 [${bossLoop + 1}바퀴]` : '금두꺼비 GOLD TOAD';
     boss.introSub = bossLoop >= 1
@@ -245,7 +250,7 @@ function startBossStage(bossType, loopOverride = null, options = null) {
   // STEAM PATCH: shell flow layer shows the boss taunt bubble (BOSS_INTRO).
   if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     window.dispatchEvent(new CustomEvent('steam:boss-intro',
-      { detail: { floor: S.floor } }));
+      { detail: { floor: S.floor, actionTier: boss.actionTier } }));
   }
   SFX.bossWarn();
   flashBorder(PAL.redMid, BOSS_CUTIN_DUR);

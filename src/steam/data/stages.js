@@ -135,15 +135,15 @@ export const STAGES_DATA = {
         "zh-CN": "殿下？！不能在楼梯上跑！牛奶呢，牛奶！"
       },
       "themeZone": "zone1_hall",
+      "tutorial": {
+        "fixedUntil": 15,
+        "rhythmFrom": 36
+      },
       "type": "prelude",
       "zoneName": {
         "en": "Gate & Guestroom",
         "ko": "성문 · 객실",
         "zh-CN": "城门·客房"
-      },
-      "tutorial": {
-        "fixedUntil": 15,
-        "rhythmFrom": 36
       }
     },
     {
@@ -177,8 +177,13 @@ export const STAGES_DATA = {
         "timeLimitSec": 12
       },
       "bossId": "rabi_maid",
+      "bossType": "quiz",
       "carpetOffset": 5,
       "chapter": 1,
+      "dashLesson": {
+        "zoneEnd": 30,
+        "zoneStart": 20
+      },
       "difficulty": {
         "carpetRate": 0.15,
         "crackedRate": 0,
@@ -199,16 +204,17 @@ export const STAGES_DATA = {
       "stageNum": 1,
       "subStage": 2,
       "targetFloors": 70,
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
+        "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",
+        "zh-CN": "[占位] 问答提示 — 待 Gemini 编写"
+      },
       "themeZone": "zone1_hall",
       "type": "boss",
       "zoneName": {
         "en": "Gate & Guestroom",
         "ko": "성문 · 객실",
         "zh-CN": "城门·客房"
-      },
-      "dashLesson": {
-        "zoneStart": 20,
-        "zoneEnd": 30
       }
     },
     {
@@ -307,6 +313,7 @@ export const STAGES_DATA = {
         "timeLimitSec": 11
       },
       "bossId": "oni_chef",
+      "bossType": "quiz",
       "carpetOffset": 5,
       "chapter": 2,
       "difficulty": {
@@ -329,6 +336,11 @@ export const STAGES_DATA = {
       "stageNum": 2,
       "subStage": 2,
       "targetFloors": 75,
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
+        "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",
+        "zh-CN": "[占位] 问答提示 — 待 Gemini 编写"
+      },
       "themeZone": "zone1_hall",
       "type": "boss",
       "zoneName": {
@@ -404,6 +416,7 @@ export const STAGES_DATA = {
       }
     },
     {
+      "actionTier": 1,
       "audio": {
         "bgmKey": "bgm_climb_early",
         "bpm": 128
@@ -435,6 +448,7 @@ export const STAGES_DATA = {
         "timeLimitSec": 14
       },
       "bossId": "elf_knight",
+      "bossType": "action",
       "carpetOffset": 6,
       "chapter": 3,
       "difficulty": {
@@ -561,6 +575,7 @@ export const STAGES_DATA = {
         "timeLimitSec": 12
       },
       "bossId": "demon_mage",
+      "bossType": "quiz",
       "carpetOffset": 6,
       "chapter": 4,
       "difficulty": {
@@ -583,6 +598,11 @@ export const STAGES_DATA = {
       "stageNum": 4,
       "subStage": 2,
       "targetFloors": 85,
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
+        "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",
+        "zh-CN": "[占位] 问答提示 — 待 Gemini 编写"
+      },
       "themeZone": "zone2_tower",
       "type": "boss",
       "zoneName": {
@@ -689,6 +709,7 @@ export const STAGES_DATA = {
         "timeLimitSec": 12
       },
       "bossId": "vamp_headmaid",
+      "bossType": "quiz",
       "carpetOffset": 6,
       "chapter": 5,
       "difficulty": {
@@ -711,6 +732,11 @@ export const STAGES_DATA = {
       "stageNum": 5,
       "subStage": 2,
       "targetFloors": 90,
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
+        "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",
+        "zh-CN": "[占位] 问答提示 — 待 Gemini 编写"
+      },
       "themeZone": "zone3_sanctum",
       "type": "boss",
       "zoneName": {
@@ -785,6 +811,7 @@ export const STAGES_DATA = {
       }
     },
     {
+      "actionTier": 2,
       "audio": {
         "bgmKey": "bgm_climb_late",
         "bpm": 134
@@ -815,6 +842,7 @@ export const STAGES_DATA = {
         "timeLimitSec": 14
       },
       "bossId": "gumiho_sister2",
+      "bossType": "action",
       "carpetOffset": 7,
       "chapter": 6,
       "difficulty": {
@@ -941,6 +969,7 @@ export const STAGES_DATA = {
         "timeLimitSec": 11
       },
       "bossId": "dragon_sister1",
+      "bossType": "quiz",
       "carpetOffset": 7,
       "chapter": 7,
       "difficulty": {
@@ -963,6 +992,11 @@ export const STAGES_DATA = {
       "stageNum": 7,
       "subStage": 2,
       "targetFloors": 100,
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
+        "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",
+        "zh-CN": "[占位] 问答提示 — 待 Gemini 编写"
+      },
       "themeZone": "zone3_sanctum",
       "type": "boss",
       "zoneName": {
@@ -1069,6 +1103,7 @@ export const STAGES_DATA = {
         "timeLimitSec": 12
       },
       "bossId": "angel_chamberlain",
+      "bossType": "quiz",
       "carpetOffset": 8,
       "chapter": 8,
       "difficulty": {
@@ -1091,6 +1126,11 @@ export const STAGES_DATA = {
       "stageNum": 8,
       "subStage": 2,
       "targetFloors": 105,
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
+        "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",
+        "zh-CN": "[占位] 问答提示 — 待 Gemini 编写"
+      },
       "themeZone": "zone4_throne",
       "type": "boss",
       "zoneName": {
@@ -1164,6 +1204,7 @@ export const STAGES_DATA = {
       }
     },
     {
+      "actionTier": 3,
       "audio": {
         "bgmKey": "bgm_boss_final",
         "bpm": 144
@@ -1193,6 +1234,7 @@ export const STAGES_DATA = {
         "timeLimitSec": 13
       },
       "bossId": "king_father",
+      "bossType": "action",
       "carpetOffset": 8,
       "chapter": 9,
       "difficulty": {
@@ -1228,7 +1270,6 @@ export const STAGES_DATA = {
   "theme": "royal_tower"
 };
 
-
 export const STAGES = STAGES_DATA.stages;
 export const INFINITE_MODE = STAGES_DATA.infiniteMode;
 export const META_UNLOCKS = STAGES_DATA.metaUnlocks || [];
@@ -1254,6 +1295,12 @@ export const BOSS_FLOORS = STAGES.reduce((acc, s) => {
 // (targetFloors - carpetOffset .. targetFloors, boss stages only).
 export const STAGE_PARAMS = STAGES.map((s) => ({
   type: s.type,
+  // 3·6·9 milestone split: quiz chapters go straight to VICTORY_TALK at
+  // the target floor; action chapters (tier 1 RUSH / 2 PARRY / 3 RHYTHM)
+  // run the 3-button boss fight first. Null on prelude stages.
+  bossType: s.type === 'boss' ? (s.bossType || 'action') : null,
+  actionTier: s.type === 'boss' && s.bossType === 'action'
+    ? (s.actionTier || 1) : 0,
   lightningUnlocked: s.lightningUnlocked !== false,
   carpetOffset: s.type === 'boss' ? (s.carpetOffset || 0) : 0,
   difficulty: { ...s.difficulty },

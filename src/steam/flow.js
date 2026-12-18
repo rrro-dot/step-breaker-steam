@@ -122,6 +122,8 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   // Boss archetype hint by neutral engine pattern key.
   const ARCHETYPE = { gold_toad: 'RUSH!', iron_giant: 'PARRY!',
     slime_king: 'RHYTHM!', bomb_lord: 'RUSH!' };
+  // Action-milestone tier hint (3·6·9 chapters) overrides pattern hint.
+  const TIER_HINT = { 1: 'RUSH!', 2: 'PARRY!', 3: 'RHYTHM!' };
   function showScene(kind, kicker, title, sub, ms) {
     scene.className = `open ${kind}`;
     scene.querySelector('.scene-kicker').textContent = kicker || '';
@@ -372,6 +374,12 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       }
     }, introMs);
     if (stageData(stageIndex).id === '1-2') grantUnlock('lightning_dash');
+    // Quiz boss stage: keep the answer-character hint in the right-wing
+    // taunt bubble for the whole climb (placeholder slot from stages.json).
+    if (sd.bossType === 'quiz' && sd.tauntHint) {
+      taunt.textContent = pick(sd.tauntHint);
+      taunt.classList.add('open');
+    }
     dispatchMetaUnlocks(false);
     window.dispatchEvent(new CustomEvent('steam:start-stage',
       { detail: { stageIndex } }));
@@ -434,8 +442,10 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     setState('PRELUDE_CLEAR');
     pauseGame(true);
     const line = stageData(i).taunt;
-    if (line) {
-      taunt.textContent = pick(line);
+    const nextSd = stageData(i + 1);
+    const hint = nextSd && nextSd.bossType === 'quiz' ? pick(nextSd.tauntHint) : '';
+    if (line || hint) {
+      taunt.textContent = [line ? pick(line) : '', hint].filter(Boolean).join(' ');
       taunt.classList.add('open');
     }
     nextBtn.textContent = S.preludeNext(stageData(i + 1).id);
@@ -503,7 +513,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     setState('BOSS_REACHED');
     const sd = stageData(stageIndex);
     showScene('warning', 'WARNING // BOSS', pick(sd.boss.name),
-      ARCHETYPE[sd.boss.patternKey] || 'RUSH!', 1100);
+      TIER_HINT[sd.actionTier] || ARCHETYPE[sd.boss.patternKey] || 'RUSH!', 1100);
     stage.classList.remove('scene-shake'); void stage.offsetWidth;
     stage.classList.add('scene-shake');
     setTimeout(() => stage.classList.remove('scene-shake'), 180);
@@ -515,6 +525,16 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       if (tauntTimer) clearTimeout(tauntTimer);
       tauntTimer = setTimeout(() => taunt.classList.remove('open'), 2600);
     }
+  });
+  // Quiz boss reached (1·2·4·5·7·8): WARNING skipped, short meet cut-in,
+  // then the engine offers the clear to dialogue → VICTORY_TALK directly.
+  window.addEventListener('steam:boss-reached', (e) => {
+    if (mode !== 'story' || !e.detail) return;
+    stageIndex = e.detail.stageIndex;
+    setState('BOSS_REACHED');
+    const sd = stageData(stageIndex);
+    taunt.classList.remove('open');
+    showScene('stage', pick(sd.boss.role), pick(sd.boss.name), '💬', 650);
   });
   window.addEventListener('steam:boss-fight', () => {
     if (mode !== 'story') return;
@@ -543,7 +563,9 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     }
     if (mode === 'story') {
       setState('VICTORY_TALK');
-      if (e.detail.auto && !e.detail.direct) {
+      if (e.detail.auto && !e.detail.direct && s.bossType !== 'quiz') {
+        // Action boss clear only: CLEAR stamp + hitstop + letterbox.
+        // Quiz bosses arrive via the meet cut-in, no stamp.
         window.dispatchEvent(new CustomEvent('steam:hitstop',
           { detail: { sec: 0.4 } }));
         showScene('clear', '', 'CLEAR!', '', 1000);

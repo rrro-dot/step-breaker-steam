@@ -82,6 +82,10 @@ let steamEndlessMode = false;
 // advances straight to the next stage on a correct answer (no reward
 // shop in the story loop; see 'steam:dialogue-closed' below).
 let steamPendingBossClear = false;
+// Quiz boss stage reached and waiting for / inside VICTORY_TALK: the
+// stage pointer already advanced, so floor broadcasts keep reporting
+// this stage until the dialogue closes.
+let steamQuizPendingStage = -1;
 function steamBossIntervalFor(idx) {
   return (STEAM_STAGE_TARGETS && idx < STEAM_STAGE_TARGETS.length)
     ? STEAM_STAGE_TARGETS[idx] : BOSS_INTERVAL;
@@ -198,7 +202,9 @@ function steamBossTypeForFloor(floor) {
 }
 function steamApproachStepsForStage(idx) {
   const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[idx];
-  if (!p || p.type !== 'boss') return 0; // carpet only before a boss stage
+  // Carpet only before an action boss stage; quiz bosses are met with a
+  // short cut-in straight into dialogue (no WARNING / gate / carpet).
+  if (!p || p.type !== 'boss' || p.bossType === 'quiz') return 0;
   const n = Math.floor(p.carpetOffset);
   return (Number.isFinite(n) && n >= 1 && n <= 15) ? n : BOSS_APPROACH_STEPS;
 }
@@ -292,7 +298,7 @@ function steamIsBossGateFloor(idx) {
   if (!steamStoryActive()) return idx % BOSS_INTERVAL === 0;
   for (let i = 0; i < STEAM_STAGE_TARGETS.length; i++) {
     const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[i];
-    if (p && p.type !== 'boss') continue; // prelude target has no boss gate
+    if (p && (p.type !== 'boss' || p.bossType === 'quiz')) continue; // no gate for prelude/quiz
     if (steamBossFloorForStage(i) === idx) return true;
   }
   const last = steamBossFloorForStage(STEAM_STAGE_TARGETS.length - 1);
@@ -306,7 +312,34 @@ function steamNextApproachSteps() {
 }
 // Start the boss at a boss floor with story data tuning when present,
 // then advance the next-boss pointer. Single entry for climb/assist/dash.
+// Quiz boss (chapters 1·2·4·5·7·8): hard stop already applied by the
+// caller; short meet cut-in via the shell, then the clear is offered to
+// the dialogue layer exactly like an action-boss clear, so VICTORY_TALK /
+// BAD_END / dialogue-direct / ALLY_JOIN all reuse the existing paths.
+function steamOnQuizBossReached(stageIndex) {
+  S.steamHardStop = true; S.autoMove.remaining = 0; // assist path bypasses target-reached
+  steamQuizPendingStage = stageIndex;
+  advanceBossFloor();
+  heroHop.snap(S.player.x, S.player.y);
+  if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
+    window.dispatchEvent(new CustomEvent('steam:boss-reached',
+      { detail: { stageIndex, floor: S.floor, bossType: 'quiz' } }));
+  }
+  steamLastBroadcastFloor = -1; steamBroadcastFloor();
+  const reachedFloor = S.floor;
+  setTimeout(() => {
+    if (steamQuizPendingStage !== stageIndex || S.floor !== reachedFloor
+        || !S.steamHardStop || steamEndlessMode) return; // restarted meanwhile
+    steamOnBossCleared();
+  }, 650);
+}
 function steamStartBossAtFloor(floor) {
+  const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[steamStageIdx];
+  if (steamStoryActive() && p && p.type === 'boss' && p.bossType === 'quiz'
+      && floor === steamBossFloorForStage(steamStageIdx)) {
+    steamOnQuizBossReached(steamStageIdx);
+    return;
+  }
   const cfg = steamBossConfigForFloor(floor);
   const type = cfg ? cfg.patternKey : getBossTypeForFloor(floor);
   advanceBossFloor();
@@ -314,7 +347,8 @@ function steamStartBossAtFloor(floor) {
   ensureStairs();
   if (cfg) {
     startBossStage(type, cfg.patternTier || 0,
-      { hp: cfg.hp, timeLimitSec: cfg.timeLimitSec, introDur: 1.1 });
+      { hp: cfg.hp, timeLimitSec: cfg.timeLimitSec, introDur: 1.1,
+        actionTier: (p && p.actionTier) || 0 });
   } else {
     startBossStage(type);
   }
@@ -1825,7 +1859,8 @@ function steamBroadcastFloor() {
   // During a boss fight steamStageIdx already points at the next stage;
   // report the stage being fought so wing HUD/dialogue stay on it.
   const inBoss = S.state === 'BOSS_INTRO' || S.state === 'BOSS_FIGHT' || S.state === 'BOSS_OUTRO';
-  const stageIndex = inBoss ? Math.max(0, steamStageIdx - 1) : steamStageIdx;
+  const stageIndex = steamQuizPendingStage >= 0 ? steamQuizPendingStage
+    : inBoss ? Math.max(0, steamStageIdx - 1) : steamStageIdx;
   // Stage-local progress for the wing standing phases (0~49/50~84/85~100%).
   let progressFloor = S.floor % 100, targetFloor = 100;
   if (!steamEndlessMode && STEAM_STAGE_TARGETS[stageIndex] !== undefined) {
@@ -1846,6 +1881,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     steamBroadcastAbility();
   });
   window.addEventListener('steam:dialogue-closed', (e) => {
+    steamQuizPendingStage = -1;
     if (!steamPendingBossClear) return; // manual (T/button) dialogue
     steamPendingBossClear = false;
     // Correct: the shell flow layer starts the next stage directly (no
@@ -1891,6 +1927,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     const idx = Math.max(0, Math.min(STEAM_STAGE_TARGETS.length - 1,
       Math.floor((e.detail && e.detail.stageIndex) || 0)));
     steamEndlessMode = false; steamSyncStoryFlag();
+    steamQuizPendingStage = -1;
     startGame();
     steamStageIdx = idx;
     const startFloor = STEAM_STAGE_TARGETS.slice(0, idx).reduce((a, n) => a + n, 0);
