@@ -414,6 +414,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   // one button (or Enter/Space) starts the boss stage immediately.
   function showPreludeClear(i) {
     recordClear(i);
+    showScene('clear', '', 'CLEAR!', '', 1000);
     pendingNextStage = i + 1;
     setState('PRELUDE_CLEAR');
     pauseGame(true);
@@ -422,6 +423,13 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       taunt.textContent = pick(line);
       taunt.classList.add('open');
     }
+    nextBtn.textContent = S.preludeNext(stageData(i + 1).id);
+    nextBtn.classList.add('open');
+    updateDirectBtn();
+  }
+  function showGoodEnd(i) {
+    pendingNextStage = i + 1;
+    pauseGame(true);
     nextBtn.textContent = S.preludeNext(stageData(i + 1).id);
     nextBtn.classList.add('open');
     updateDirectBtn();
@@ -497,7 +505,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     recordClear(i);
     setState('GOOD_END');
     if (i >= STAGES.length - 1) showEpilogue();
-    else startStage(i + 1);
+    else showGoodEnd(i);
   });
   window.addEventListener('steam:dialogue-opened', (e) => {
     if (!e.detail) return;
@@ -521,9 +529,9 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     if (e.detail.correct) {
       recordClear(i);
       setState('GOOD_END');
-      // Direct loop: next chapter prelude (or epilogue) right away.
+      // Hard stop: wait for Space/Enter before the next chapter 0F.
       if (i >= STAGES.length - 1) showEpilogue();
-      else startStage(i + 1);
+      else showGoodEnd(i);
     } else {
       pendingBadEnd = { stageIndex: i };
       setState('BAD_END');

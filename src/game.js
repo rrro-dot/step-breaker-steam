@@ -262,6 +262,9 @@ function steamOnPreludeCleared(stageIndex) {
 // start the boss fight.
 function steamOnTargetReached() {
   clearPendingDir();
+  // Hard stop: story stage ends exactly at its target floor. Input and
+  // stair generation freeze until the shell starts the next stage.
+  if (steamStoryActive()) { S.steamHardStop = true; S.autoMove.remaining = 0; }
   S.lastBossCountdown = 0;
   if (steamStoryActive() && STEAM_STAGE_PARAMS) {
     const p = STEAM_STAGE_PARAMS[steamStageIdx];
@@ -983,7 +986,14 @@ function createStair(idx) {
 }
 
 function ensureStairs() {
-  while (S.stairs.length <= S.floor + 45) S.stairs.push(createStair(S.stairs.length));
+  // Story hard stop: never generate past the current stage target, so
+  // next-stage stairs/enemies cannot leak into this stage's view (the
+  // 45-stair lookahead previously showed 1-2 enemies inside 1-1).
+  let cap = S.floor + 45;
+  if (steamStoryActive() && steamStageIdx < STEAM_STAGE_TARGETS.length) {
+    cap = Math.min(cap, S.nextBossFloor);
+  }
+  while (S.stairs.length <= cap) S.stairs.push(createStair(S.stairs.length));
 }
 
 function reanchorAfterFork(forkIdx, chosenX) {
@@ -1027,6 +1037,7 @@ function startGame() {
   S.lightningReadyNotified = false;
   S.lastBossCountdown = 0;
   S.hasStartedClimbing = false;
+  S.steamHardStop = false;
 
   S.builds = { lightning: 0, shieldUpgrade: 0, shockwave: 0, steelBoots: 0, vampKick: 0 };
   // Shield: story stacks come only from the permanent 'shield' unlock
@@ -1885,7 +1896,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     S.nextBossFloor = startFloor + STEAM_STAGE_TARGETS[idx];
     S.progressSegmentStart = startFloor;
     S.floor = startFloor;
-    S.hasStartedClimbing = startFloor > 0;
+    S.hasStartedClimbing = false; // gauge frozen until first input
     ensureStairs();
     S.player.x = S.stairs[S.floor].x;
     S.player.y = S.stairs[S.floor].y;
@@ -2140,7 +2151,7 @@ function updateFixed(dt) {
 
     if (S.feverTimer > 0) {
       S.crackedTimer = 0;
-    } else if (S.hasStartedClimbing && S.landingTimerGrace <= 0) {
+    } else if (S.hasStartedClimbing && !S.steamHardStop && S.landingTimerGrace <= 0) {
       S.timeGauge -= steamDrainPerSec() * dt; // STEAM PATCH: stage-local drain x gaugeDrainMult
       if (S.timeGauge <= 0) { S.timeGauge = 0; triggerGameOver('시간 게이지가 소진되었습니다!', 'knockback', -S.player.dir); return; }
       const cur = S.stairs[S.floor];
@@ -2884,6 +2895,7 @@ traitCards.forEach((c) => c.addEventListener('click', () => { ensureAudio(); sel
 btnStart.addEventListener('click', (e) => { e.preventDefault(); startGame(); });
 const btnPause = document.getElementById('btnPause');
 function togglePause() {
+  if (S.steamHardStop && S.state === 'PLAYING') return; // cannot unpause past target
   if (!['PLAYING', 'AUTO_MOVE', 'BOSS_FIGHT', 'BOSS_INTRO', 'BOSS_OUTRO'].includes(S.state)) return;
   S.paused = !S.paused;
   if (btnPause) { btnPause.textContent = S.paused ? '▶' : '⏸'; btnPause.classList.toggle('paused', S.paused); }
@@ -2942,6 +2954,7 @@ function flushPendingDir() {
 
 // ◀ + ▶ 동시 입력(80ms 이내) 우선 판정: 번개 돌진 발동 시 일반 이동 실수로 판정되지 않도록 분리
 function dispatchDirInput(dx, nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
+  if (S.steamHardStop && S.state === 'PLAYING') return; // stage clear hard stop
   if (S.paused) return; // 일시정지 중 방향 입력 무시 (heldDirs 오염 방지)
   ensureAudio();
   if (dx === -1) heldDirs.left = true;
@@ -3090,7 +3103,7 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (S.state === 'PLAYING' && (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && S.lightningGauge >= LIGHTNING_CFG.chargeMax) {
+  if (S.state === 'PLAYING' && !S.steamHardStop && (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && S.lightningGauge >= LIGHTNING_CFG.chargeMax) {
     ensureAudio();
     triggerManualLightningDash();
     return;
@@ -3101,7 +3114,7 @@ window.addEventListener('keydown', (e) => {
     } else if (code === 'ArrowRight' || code === 'KeyD' || code === 'KeyL') {
       btnRight.classList.add('pressed'); dispatchDirInput(1);
     } else if (code === 'KeyR') {
-      startGame();
+      if (!steamStoryActive()) startGame(); // story retry is shell-owned
     }
   }
 });
