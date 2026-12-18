@@ -11,8 +11,13 @@ import { PAL } from './palette.js';
  */
 export function drawHundredFloorProgressBar(ctx, S, x, y, width, height = 8) {
   const ix = Math.round(x), iy = Math.round(y), iw = Math.round(width), ih = Math.round(height);
-  const segStart = Math.floor(S.floor / 100) * 100;
-  const ratio = Math.max(0, Math.min(1, (S.floor - segStart) / 100));
+  // Segment = progressSegmentStart..nextBossFloor (story stage or endless
+  // 100F segment); falls back to the 100F segment when unset.
+  const segStart = Number.isFinite(S.progressSegmentStart)
+    ? S.progressSegmentStart : Math.floor(S.floor / 100) * 100;
+  const segEnd = S.nextBossFloor || segStart + 100;
+  const ratio = Math.max(0, Math.min(1,
+    (S.floor - segStart) / Math.max(1, segEnd - segStart)));
   const fill = (fx, fy, fw, fh, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(fx), Math.round(fy), Math.round(fw), Math.round(fh)); };
 
   fill(ix - 1, iy - 1, iw + 2, ih + 2, PAL.stoneDark); // 프레임
@@ -22,7 +27,7 @@ export function drawHundredFloorProgressBar(ctx, S, x, y, width, height = 8) {
     fill(ix, iy, fillW, ih, PAL.blueMid);
     fill(ix, iy, fillW, 2, PAL.blueBright); // 상단 하이라이트
   }
-  for (let q = 1; q < 4; q++) fill(ix + Math.round((iw * q) / 4), iy, 1, ih, PAL.void); // 25층 눈금
+  for (let q = 1; q < 4; q++) fill(ix + Math.round((iw * q) / 4), iy, 1, ih, PAL.void); // 구간 1/4 눈금
   // 현재 위치 마커
   fill(ix + Math.max(0, fillW - 1), iy - 2, 2, ih + 4, PAL.white);
   // 우측 보스 층 마커 (다음 보스 층수 표기, 근접 시 점멸)

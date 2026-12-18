@@ -15,7 +15,7 @@ import {
 import { SFX, ensureAudio } from './audio.js';
 import { Lighting, bakeProceduralSprite, drawLitSprite } from './lighting.js';
 import { BulletImpactFX, CritHitFX, LightningDashFX, PixelFX, drawBannerAndBorder, drawRaymanHero, drawWithPose } from './pixelfx.js';
-import { S, Sprites, clearPendingDir, drawFeverFrame, drawShieldShards, drawSpriteFrame, flashBorder, gameOverOverlay, notifyShieldBroken, openShop, shopOverlay, showBanner, startGame, startOverlay, steamOnBossCleared, updatePanel, requestInterpSnap } from './game.js';
+import { S, Sprites, clearPendingDir, drawFeverFrame, drawShieldShards, drawSpriteFrame, ensureNextBossFloorAfterCurrent, flashBorder, gameOverOverlay, notifyShieldBroken, openShop, shopOverlay, showBanner, startGame, startOverlay, steamOnBossCleared, updatePanel, requestInterpSnap } from './game.js';
 
 function getBossLayout() {
   const isPC = VIEW.isPC;
@@ -148,7 +148,9 @@ function getBombZoneHalf() {
 // =====================================================================
 // 11. INDEPENDENT 2-BUTTON BOSS STAGE (도깨비 대왕 / 산군 호랑이 / 이무기)
 // =====================================================================
-function startBossStage(bossType, loopOverride = null) {
+// options: story-mode data tuning {hp, timeLimitSec} overrides the
+// cycle-derived HP/time; loopOverride carries the pattern tier.
+function startBossStage(bossType, loopOverride = null, options = null) {
   ensureAudio();
   clearPendingDir();
   if (S.state === 'START' || S.state === 'GAMEOVER') startGame();
@@ -199,6 +201,12 @@ function startBossStage(bossType, loopOverride = null) {
       : '호랑이 발톱 3회 패링 → 그로기 극딜!';
     boss.maxHp = 24 + (hpTier - 1) * 8;
     boss.maxTime = 14.0;
+  }
+  if (options && Number.isFinite(options.hp) && options.hp > 0) {
+    boss.maxHp = Math.round(options.hp);
+  }
+  if (options && Number.isFinite(options.timeLimitSec) && options.timeLimitSec > 0) {
+    boss.maxTime = options.timeLimitSec;
   }
   boss.hp = boss.maxHp;
   boss.timeLeft = boss.maxTime;
@@ -951,7 +959,7 @@ function finishBossStage(result, finishDir = 1) {
 
 function exitBossToStairs() {
   requestInterpSnap(); // 보스 → 계단 복귀
-  while (S.nextBossFloor <= S.floor) S.nextBossFloor += BOSS_INTERVAL;
+  ensureNextBossFloorAfterCurrent(); // story: stage targets / endless: 100F
   PixelFX.clear();
   S.landingInputGrace = 0.5; S.landingTimerGrace = 0.5; S.showNextArrowHighlight = true;
   if (boss.outroResult === 'WIN') {

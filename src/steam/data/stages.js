@@ -13,11 +13,11 @@ export const STAGES_DATA = {
   },
   "palette": {
     "black": "#181326",
-    "purple": "#8C3BFF",
-    "ruby": "#FF4D6D",
     "crimson": "#FF4D6D",
     "gold": "#F2C244",
-    "ivory": "#F2E9E4"
+    "ivory": "#F2E9E4",
+    "purple": "#8C3BFF",
+    "ruby": "#FF4D6D"
   },
   "schemaVersion": "1.0.0",
   "stages": [
@@ -27,6 +27,7 @@ export const STAGES_DATA = {
         "bpm": 124
       },
       "boss": {
+        "approachSteps": 5,
         "assets": {
           "angry": "./assets/steam_waifu/1f_rabi_angry.png",
           "flustered": "./assets/steam_waifu/1f_rabi_flustered.png",
@@ -34,6 +35,7 @@ export const STAGES_DATA = {
           "tease": "./assets/steam_waifu/1f_rabi_tease.png"
         },
         "dialogueId": "dlg_1f_rabi",
+        "hp": 17,
         "id": "rabi_maid",
         "knockbackMult": 1.1,
         "name": {
@@ -41,11 +43,14 @@ export const STAGES_DATA = {
           "ko": "라비",
           "zh-CN": "拉比"
         },
+        "patternKey": "gold_toad",
+        "patternTier": 0,
         "role": {
           "en": "Apprentice Maid · Rabbit",
           "ko": "수습 메이드 · 토끼 수인",
           "zh-CN": "见习女仆·兔耳"
-        }
+        },
+        "timeLimitSec": 12
       },
       "difficulty": {
         "carpetRate": 0.15,
@@ -78,6 +83,7 @@ export const STAGES_DATA = {
         "bpm": 126
       },
       "boss": {
+        "approachSteps": 5,
         "assets": {
           "angry": "./assets/steam_waifu/2f_chef_angry.png",
           "flustered": "./assets/steam_waifu/2f_chef_flustered.png",
@@ -85,6 +91,7 @@ export const STAGES_DATA = {
           "tease": "./assets/steam_waifu/2f_chef_tease.png"
         },
         "dialogueId": "dlg_2f_chef",
+        "hp": 30,
         "id": "oni_chef",
         "knockbackMult": 1.35,
         "name": {
@@ -92,11 +99,14 @@ export const STAGES_DATA = {
           "ko": "카구라",
           "zh-CN": "神乐"
         },
+        "patternKey": "iron_giant",
+        "patternTier": 0,
         "role": {
           "en": "Royal Chef · Oni",
           "ko": "왕실 요리사 · 오니",
           "zh-CN": "王室主厨·鬼族"
-        }
+        },
+        "timeLimitSec": 11
       },
       "difficulty": {
         "carpetRate": 0.12,
@@ -129,6 +139,7 @@ export const STAGES_DATA = {
         "bpm": 128
       },
       "boss": {
+        "approachSteps": 6,
         "assets": {
           "angry": "./assets/steam_waifu/3f_knight_angry.png",
           "flustered": "./assets/steam_waifu/3f_knight_flustered.png",
@@ -137,6 +148,7 @@ export const STAGES_DATA = {
           "tease": "./assets/steam_waifu/3f_knight_tease.png"
         },
         "dialogueId": "dlg_3f_knight",
+        "hp": 26,
         "id": "elf_knight",
         "knockbackMult": 1.25,
         "name": {
@@ -144,11 +156,14 @@ export const STAGES_DATA = {
           "ko": "실비아",
           "zh-CN": "希尔维亚"
         },
+        "patternKey": "slime_king",
+        "patternTier": 0,
         "role": {
           "en": "Royal Guard · Elf",
           "ko": "왕실 근위기사 · 엘프",
           "zh-CN": "王室近卫骑士·精灵"
-        }
+        },
+        "timeLimitSec": 14
       },
       "difficulty": {
         "carpetRate": 0.08,
@@ -181,6 +196,7 @@ export const STAGES_DATA = {
         "bpm": 126
       },
       "boss": {
+        "approachSteps": 6,
         "assets": {
           "angry": "./assets/steam_waifu/4f_mage_angry.png",
           "flustered": "./assets/steam_waifu/4f_mage_flustered.png",
@@ -188,6 +204,7 @@ export const STAGES_DATA = {
           "tease": "./assets/steam_waifu/4f_mage_tease.png"
         },
         "dialogueId": "dlg_4f_mage",
+        "hp": 24,
         "id": "demon_mage",
         "knockbackMult": 1.2,
         "name": {
@@ -195,11 +212,14 @@ export const STAGES_DATA = {
           "ko": "녹스",
           "zh-CN": "诺克斯"
         },
+        "patternKey": "bomb_lord",
+        "patternTier": 0,
         "role": {
           "en": "Royal Mage · Demon",
           "ko": "왕실 마법사 · 마족",
           "zh-CN": "王室魔法师·魔族"
-        }
+        },
+        "timeLimitSec": 12
       },
       "difficulty": {
         "carpetRate": 0.05,
@@ -232,6 +252,7 @@ export const STAGES_DATA = {
         "bpm": 132
       },
       "boss": {
+        "approachSteps": 6,
         "assets": {
           "angry": "./assets/steam_waifu/5f_headmaid_angry.png",
           "flustered": "./assets/steam_waifu/5f_headmaid_flustered.png",
@@ -240,6 +261,7 @@ export const STAGES_DATA = {
           "tease": "./assets/steam_waifu/5f_headmaid_tease.png"
         },
         "dialogueId": "dlg_5f_headmaid",
+        "hp": 34,
         "id": "vamp_headmaid",
         "knockbackMult": 1.4,
         "name": {
@@ -247,11 +269,14 @@ export const STAGES_DATA = {
           "ko": "카밀라",
           "zh-CN": "卡米拉"
         },
+        "patternKey": "gold_toad",
+        "patternTier": 1,
         "role": {
           "en": "Head Maid · Vampire",
           "ko": "메이드장 · 뱀파이어",
           "zh-CN": "女仆长·吸血鬼"
-        }
+        },
+        "timeLimitSec": 12
       },
       "difficulty": {
         "carpetRate": 0.1,
@@ -284,6 +309,7 @@ export const STAGES_DATA = {
         "bpm": 134
       },
       "boss": {
+        "approachSteps": 7,
         "assets": {
           "angry": "./assets/steam_waifu/6f_gumiho_angry.png",
           "flustered": "./assets/steam_waifu/6f_gumiho_flustered.png",
@@ -291,6 +317,7 @@ export const STAGES_DATA = {
           "tease": "./assets/steam_waifu/6f_gumiho_tease.png"
         },
         "dialogueId": "dlg_6f_gumiho",
+        "hp": 34,
         "id": "gumiho_sister2",
         "knockbackMult": 1.35,
         "name": {
@@ -298,11 +325,14 @@ export const STAGES_DATA = {
           "ko": "설화",
           "zh-CN": "雪华"
         },
+        "patternKey": "slime_king",
+        "patternTier": 1,
         "role": {
           "en": "2nd Half-Sister · Nine-Tails",
           "ko": "배다른 둘째 누나 · 구미호",
           "zh-CN": "异母二姐·九尾狐"
-        }
+        },
+        "timeLimitSec": 14
       },
       "difficulty": {
         "carpetRate": 0.08,
@@ -335,6 +365,7 @@ export const STAGES_DATA = {
         "bpm": 136
       },
       "boss": {
+        "approachSteps": 7,
         "assets": {
           "angry": "./assets/steam_waifu/7f_dragon_angry.png",
           "flustered": "./assets/steam_waifu/7f_dragon_flustered.png",
@@ -342,6 +373,7 @@ export const STAGES_DATA = {
           "tease": "./assets/steam_waifu/7f_dragon_tease.png"
         },
         "dialogueId": "dlg_7f_dragon",
+        "hp": 42,
         "id": "dragon_sister1",
         "knockbackMult": 1.5,
         "name": {
@@ -349,11 +381,14 @@ export const STAGES_DATA = {
           "ko": "발키리아",
           "zh-CN": "瓦尔基里娅"
         },
+        "patternKey": "iron_giant",
+        "patternTier": 1,
         "role": {
           "en": "1st Half-Sister · Dragon",
           "ko": "배다른 첫째 누나 · 용족",
           "zh-CN": "异母大姐·龙族"
-        }
+        },
+        "timeLimitSec": 11
       },
       "difficulty": {
         "carpetRate": 0.1,
@@ -386,6 +421,7 @@ export const STAGES_DATA = {
         "bpm": 138
       },
       "boss": {
+        "approachSteps": 8,
         "assets": {
           "angry": "./assets/steam_waifu/8f_angel_angry.png",
           "flustered": "./assets/steam_waifu/8f_angel_flustered.png",
@@ -394,6 +430,7 @@ export const STAGES_DATA = {
           "tease": "./assets/steam_waifu/8f_angel_tease.png"
         },
         "dialogueId": "dlg_8f_angel",
+        "hp": 36,
         "id": "angel_chamberlain",
         "knockbackMult": 1.6,
         "name": {
@@ -401,11 +438,14 @@ export const STAGES_DATA = {
           "ko": "세라피나",
           "zh-CN": "塞拉菲娜"
         },
+        "patternKey": "bomb_lord",
+        "patternTier": 1,
         "role": {
           "en": "Lord Chamberlain · Angel",
           "ko": "왕실 시종장 · 천사",
           "zh-CN": "王室侍从长·天使"
-        }
+        },
+        "timeLimitSec": 12
       },
       "difficulty": {
         "carpetRate": 0.12,
@@ -438,12 +478,14 @@ export const STAGES_DATA = {
         "bpm": 144
       },
       "boss": {
+        "approachSteps": 8,
         "assets": {
           "angry": "./assets/steam_waifu/9f_king_angry.png",
           "idle": "./assets/steam_waifu/9f_king_idle.png",
           "tease": "./assets/steam_waifu/9f_king_tease.png"
         },
         "dialogueId": "dlg_9f_king",
+        "hp": 50,
         "id": "king_father",
         "knockbackMult": 1.8,
         "name": {
@@ -451,11 +493,14 @@ export const STAGES_DATA = {
           "ko": "폐하 (아버지)",
           "zh-CN": "陛下（父王）"
         },
+        "patternKey": "iron_giant",
+        "patternTier": 1,
         "role": {
           "en": "Current King · Root of All Evil",
           "ko": "현 국왕 · 만악의 근원",
           "zh-CN": "现任国王·万恶之源"
-        }
+        },
+        "timeLimitSec": 13
       },
       "difficulty": {
         "carpetRate": 0.2,
@@ -500,15 +545,26 @@ export const BOSS_FLOORS = STAGES.reduce((acc, s) => {
   return acc;
 }, []);
 
-// Neutral per-stage params for the engine: difficulty/gimmick numbers and a
-// skin key only — no boss/zone names. carpetRate is carried for a future
-// hook; the engine has no matching generator parameter yet.
+// Neutral per-stage params for the engine: difficulty/gimmick numbers, a
+// skin key, and the boss pattern key + tuning numbers only — no boss/zone
+// names cross over. patternKey selects one of the engine's existing boss
+// patterns; hp/timeLimitSec/approachSteps/patternTier are data-driven so
+// stage bosses are tuned here, not by the endless 100F cycle. carpetRate
+// is carried for a future hook; the approach carpet length is
+// boss.approachSteps (targetFloors - approachSteps .. targetFloors).
 export const STAGE_PARAMS = STAGES.map((s) => ({
   difficulty: { ...s.difficulty },
   gimmicks: {
     darknessMode: !!s.gimmicks.darknessMode,
     barrageMode: !!s.gimmicks.barrageMode,
     barrageIntervalSec: s.gimmicks.barrageIntervalSec || 0,
+  },
+  boss: {
+    patternKey: s.boss.patternKey,
+    hp: s.boss.hp,
+    timeLimitSec: s.boss.timeLimitSec,
+    approachSteps: s.boss.approachSteps,
+    patternTier: s.boss.patternTier || 0,
   },
   skinKey: s.themeZone,
 }));

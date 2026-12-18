@@ -97,9 +97,13 @@ const SKILL_POOL = [
   { id: 'vampKick', icon: '🩸', name: '흡혈 발차기', desc: (lv) => `적 격파 시 시간/피버 +${14 + lv * 6}% + 보스전 시간 연장` },
 ];
 
-function getDrainPerSec() {
+// floorOverride: story mode passes the stage-local floor so drain follows
+// in-stage progress (times difficulty.gaugeDrainMult) instead of the
+// cumulative floor, which created a late-stage cliff. Endless/mobile omit
+// it and keep the cumulative curve.
+function getDrainPerSec(floorOverride) {
   const riskMult = S.forkRiskFloors > 0 ? 1.35 : 1.0;
-  const f = S.floor, sf = balance.softFloor;
+  const f = Number.isFinite(floorOverride) ? Math.max(0, floorOverride) : S.floor, sf = balance.softFloor;
   const curve = f <= sf
     ? Math.pow(balance.base, f)
     : Math.pow(balance.base, sf) * Math.pow(balance.lateBase, f - sf);

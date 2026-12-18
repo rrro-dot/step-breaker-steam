@@ -3,6 +3,7 @@ import { H, MIN_H, MOBILE_W_MAX, PAL, VIEW, W, canvas, ctx, detectViewportMode, 
 import { drawHundredFloorProgressBar } from './hud.js';
 import {
   BOSS_APPROACH_STEPS,
+  BOSS_CYCLE,
   BOSS_INTERVAL,
   CRACKED_STAIR_CHANCE,
   CRACKED_STAIR_DURATION,
@@ -88,8 +89,13 @@ function steamBossIntervalFor(idx) {
 function resetBossFloor() {
   steamStageIdx = 0; steamPendingBossShop = false;
   S.nextBossFloor = steamBossIntervalFor(0);
+  S.progressSegmentStart = 0;
 }
-function advanceBossFloor() { steamStageIdx += 1; S.nextBossFloor += steamBossIntervalFor(steamStageIdx); }
+function advanceBossFloor() {
+  steamStageIdx += 1;
+  S.progressSegmentStart = S.nextBossFloor;
+  S.nextBossFloor += steamBossIntervalFor(steamStageIdx);
+}
 // STEAM PATCH (neutral event): a story boss was just cleared. Offer the
 // clear to the dialogue layer as a cancelable event; it claims the clear
 // (preventDefault) only when it actually has that stage's dialogue, in
@@ -142,6 +148,106 @@ function steamGaugeDrainMult() {
   const d = steamDifficultyForFloor(S.floor || 0);
   const m = d && Number(d.gaugeDrainMult);
   return (Number.isFinite(m) && m > 0) ? m : 1;
+}
+// Story mode is active only while injected stage targets exist and the
+// shell has not switched to endless. Every 100F-cycle rule below (boss
+// pattern, approach carpet, fork) branches on this; endless/mobile keep
+// the original cycle untouched.
+function steamStoryActive() {
+  return !!STEAM_STAGE_TARGETS && !steamEndlessMode;
+}
+function steamStageStartFloor(idx) {
+  if (!STEAM_STAGE_TARGETS) return 0;
+  return STEAM_STAGE_TARGETS.slice(0, Math.max(0, idx)).reduce((a, n) => a + n, 0);
+}
+function steamBossFloorForStage(idx) {
+  return steamStageStartFloor(idx) + steamBossIntervalFor(idx);
+}
+// Stage-local floor (0 at the stage's first stair) for drain/chunk curves.
+function steamLocalFloor(floor) {
+  const i = steamStageIdxForFloor(floor);
+  if (i < 0) return floor;
+  return Math.max(0, floor - steamStageStartFloor(Math.min(i, STEAM_STAGE_TARGETS.length - 1)));
+}
+// Time-gauge drain: story mode follows the stage-local curve scaled by
+// difficulty.gaugeDrainMult (the data knob); endless keeps cumulative.
+function steamDrainPerSec() {
+  if (!steamStoryActive() || !steamParamsForFloor(S.floor || 0)) return getDrainPerSec();
+  return getDrainPerSec(steamLocalFloor(S.floor || 0)) * steamGaugeDrainMult();
+}
+// Boss pattern/tuning for a cumulative story boss floor, from injected
+// neutral params (patternKey + numbers). Null outside story boss floors.
+function steamBossConfigForFloor(floor) {
+  if (!steamStoryActive() || !STEAM_STAGE_PARAMS) return null;
+  for (let i = 0; i < STEAM_STAGE_TARGETS.length; i++) {
+    if (steamBossFloorForStage(i) === floor) {
+      const b = STEAM_STAGE_PARAMS[i] && STEAM_STAGE_PARAMS[i].boss;
+      return (b && BOSS_CYCLE.includes(b.patternKey)) ? b : null;
+    }
+  }
+  return null;
+}
+function steamBossTypeForFloor(floor) {
+  const cfg = steamBossConfigForFloor(floor);
+  return cfg ? cfg.patternKey : getBossTypeForFloor(floor);
+}
+function steamApproachStepsForStage(idx) {
+  const p = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[idx];
+  const n = p && p.boss && Math.floor(p.boss.approachSteps);
+  return (Number.isFinite(n) && n >= 1 && n <= 15) ? n : BOSS_APPROACH_STEPS;
+}
+// Approach carpet: story = last approachSteps stairs of the stage
+// (targetFloors - approachSteps .. boss floor); endless = 100F cycle.
+// Past the final story boss, the cycle re-anchors at that boss floor.
+function steamIsBossApproachFloor(idx) {
+  if (!steamStoryActive()) return isBossApproachFloor(idx);
+  if (idx <= 0) return false;
+  const stageIdx = steamStageIdxForFloor(idx);
+  if (stageIdx >= STEAM_STAGE_TARGETS.length) {
+    const last = steamBossFloorForStage(STEAM_STAGE_TARGETS.length - 1);
+    const rem = (idx - last) % BOSS_INTERVAL;
+    return rem === 0 || rem > BOSS_INTERVAL - BOSS_APPROACH_STEPS;
+  }
+  return idx > steamBossFloorForStage(stageIdx) - steamApproachStepsForStage(stageIdx);
+}
+function steamIsBossGateFloor(idx) {
+  if (idx <= 0) return false;
+  if (!steamStoryActive()) return idx % BOSS_INTERVAL === 0;
+  for (let i = 0; i < STEAM_STAGE_TARGETS.length; i++) {
+    if (steamBossFloorForStage(i) === idx) return true;
+  }
+  const last = steamBossFloorForStage(STEAM_STAGE_TARGETS.length - 1);
+  return idx > last && (idx - last) % BOSS_INTERVAL === 0;
+}
+// Approach length for the upcoming boss (countdown beep/banner).
+function steamNextApproachSteps() {
+  if (!steamStoryActive()) return BOSS_APPROACH_STEPS;
+  const i = steamStageIdxForFloor(S.nextBossFloor);
+  return i < STEAM_STAGE_TARGETS.length
+    ? steamApproachStepsForStage(i) : BOSS_APPROACH_STEPS;
+}
+// Start the boss at a boss floor with story data tuning when present,
+// then advance the next-boss pointer. Single entry for climb/assist/dash.
+function steamStartBossAtFloor(floor) {
+  const cfg = steamBossConfigForFloor(floor);
+  const type = cfg ? cfg.patternKey : getBossTypeForFloor(floor);
+  advanceBossFloor();
+  heroHop.snap(S.player.x, S.player.y); // 보스전 진입: 호핑 종료
+  ensureStairs();
+  if (cfg) {
+    startBossStage(type, cfg.patternTier || 0,
+      { hp: cfg.hp, timeLimitSec: cfg.timeLimitSec });
+  } else {
+    startBossStage(type);
+  }
+}
+// After a boss fight, guarantee nextBossFloor is ahead: story advances by
+// stage targets, endless by the 100F interval (boss.js exit path).
+function ensureNextBossFloorAfterCurrent() {
+  while (S.nextBossFloor <= S.floor) {
+    if (steamStoryActive()) advanceBossFloor();
+    else S.nextBossFloor += BOSS_INTERVAL;
+  }
 }
 function steamDarknessActive() {
   const p = steamParamsForFloor(S.floor || 0);
@@ -543,8 +649,10 @@ function createStair(idx) {
   const prev = S.stairs[idx - 1];
   const stepY = getActiveStepY();
 
-  // 갈림길 (패턴 청크 중단)
-  if (idx % FORK_INTERVAL === FORK_OFFSET) {
+  // 갈림길 (패턴 청크 중단). Story stages disable it: stage lengths vary
+  // (35-120) and the fork's +35% time / 6-floor risk window would distort
+  // stage pacing and the gauge curve; it stays an endless-mode event.
+  if (!steamStoryActive() && idx % FORK_INTERVAL === FORK_OFFSET) {
     S.stairChunk = null;
     return {
       index: idx, x: prev.x - STEP_X, leftX: prev.x - STEP_X, rightX: prev.x + STEP_X,
@@ -552,8 +660,9 @@ function createStair(idx) {
     };
   }
 
-  // 보스 5계단 전 특수 계단 (어두운 철제 프레임 + 붉은 카펫, 적·붕괴·알파벳 없음)
-  if (isBossApproachFloor(idx)) {
+  // 보스 예고 카펫 (어두운 철제 프레임 + 붉은 카펫, 적·붕괴·알파벳 없음).
+  // Story: last boss.approachSteps stairs before the stage boss floor.
+  if (steamIsBossApproachFloor(idx)) {
     S.stairChunk = null;
     let dir = prev.dirFromPrev;
     if (Math.random() < 0.35) dir = -dir;
@@ -569,18 +678,34 @@ function createStair(idx) {
   if (isShopFloor) S.stairChunk = null;
 
   // 패턴 청크 생성기 (좌/우 직선 질주, 지그재그, 더블 스텝, 몬스터 러시)
+  // STEAM PATCH: in story mode the stage difficulty is authoritative.
+  // Chunk share is lowered (base 0.16 -> cap 0.42 by stage-local floor,
+  // vs endless 0.36 -> 0.82 by cumulative floor) and chunk-internal turns
+  // are modulated by difficulty.turnRate, so chunks no longer overwrite
+  // the stage parameters. Endless/mobile keep the original curve.
+  const steamDiff = steamDifficultyForFloor(idx);
+  const steamLocal = steamDiff ? steamLocalFloor(idx) : idx;
   let patternKind = null;
   let dir = prev.dirFromPrev;
   let chunkForceEnemy = false;
 
-  if (!isShopFloor && idx >= PATTERN_CHUNK_CFG.startFloor && prev.type !== 'fork') {
+  const chunkEligible = steamDiff
+    ? steamLocal >= PATTERN_CHUNK_CFG.startFloor
+    : idx >= PATTERN_CHUNK_CFG.startFloor;
+  if (!isShopFloor && chunkEligible && prev.type !== 'fork') {
     if (!S.stairChunk) {
       if (S.chunkCooldown > 0) {
         S.chunkCooldown--;
-      } else if (Math.random() < getPatternChunkChance(idx)) {
-        const picked = pickPatternChunk(idx);
-        const inwardDir = prev.x >= STEP_X ? -1 : (prev.x <= -STEP_X ? 1 : (Math.random() < 0.5 ? -1 : 1));
-        S.stairChunk = { kind: picked.kind, total: picked.len, step: 0, dir: inwardDir };
+      } else {
+        const chunkChance = steamDiff
+          ? Math.min(0.42, 0.16 + steamLocal * 0.002)
+          : getPatternChunkChance(idx);
+        if (Math.random() < chunkChance) {
+          const picked = pickPatternChunk(steamDiff
+            ? steamLocal + steamStageIdxForFloor(idx) * 12 : idx);
+          const inwardDir = prev.x >= STEP_X ? -1 : (prev.x <= -STEP_X ? 1 : (Math.random() < 0.5 ? -1 : 1));
+          S.stairChunk = { kind: picked.kind, total: picked.len, step: 0, dir: inwardDir };
+        }
       }
     }
 
@@ -588,14 +713,26 @@ function createStair(idx) {
       const ch = S.stairChunk;
       patternKind = ch.kind;
       const k = ch.step;
+      const turnRate = steamDiff && Number.isFinite(steamDiff.turnRate)
+        ? steamDiff.turnRate : null;
       if (ch.kind === 'straight') {
         dir = ch.dir;
+        // High turnRate stages break long straights occasionally.
+        if (turnRate !== null && k > 0
+            && Math.random() < Math.max(0, turnRate - 0.45) * 0.6) {
+          ch.dir = -ch.dir; dir = ch.dir;
+        }
       } else if (ch.kind === 'zigzag') {
         dir = k % 2 === 0 ? ch.dir : -ch.dir;
+        // Low turnRate stages sometimes hold direction through a zigzag.
+        if (turnRate !== null && k > 0
+            && Math.random() < (1 - turnRate) * 0.5) dir = prev.dirFromPrev;
       } else if (ch.kind === 'double') {
         dir = Math.floor(k / 2) % 2 === 0 ? ch.dir : -ch.dir;
+        if (turnRate !== null && k > 0
+            && Math.random() < (1 - turnRate) * 0.3) dir = prev.dirFromPrev;
       } else if (ch.kind === 'rush') {
-        if (Math.random() < 0.38) dir = -dir;
+        if (Math.random() < (turnRate !== null ? turnRate : 0.38)) dir = -dir;
         if (prev.x > STEP_X * 4) dir = -1;
         if (prev.x < -STEP_X * 4) dir = 1;
         chunkForceEnemy = true;
@@ -611,7 +748,6 @@ function createStair(idx) {
 
   // 일반 랜덤 구간 방향 결정 및 좌우 경계 보정
   // STEAM PATCH: difficulty.turnRate replaces the hardcoded turn probability.
-  const steamDiff = steamDifficultyForFloor(idx);
   if (!patternKind) {
     const turnP = steamDiff && Number.isFinite(steamDiff.turnRate)
       ? steamDiff.turnRate : (idx < 6 ? 0.34 : 0.46);
@@ -622,27 +758,40 @@ function createStair(idx) {
 
   let type = 'normal';
   if (isShopFloor) type = 'gold'; // 상점 층 황금 계단
-  else if (!chunkForceEnemy && idx !== 4 && idx !== 7 && idx !== 11 && prev.type !== 'fork') {
+  else if (!steamDiff && !chunkForceEnemy && idx !== 4 && idx !== 7 && idx !== 11
+      && prev.type !== 'fork') {
+    // Endless/mobile original order: crumble/gold decided before enemies.
     const r = Math.random();
     const crumbleP = S.forkSafeFloors > 0 ? 0 : (idx >= 16 ? 0.12 : 0);
     if (r < crumbleP) type = 'crumble';
-    // NOTE: difficulty.carpetRate has no matching generator parameter yet
-    // (boss_carpet stairs are the fixed 5-step approach); left as a data hook.
     else if (r < crumbleP + 0.12) type = 'gold';
   }
 
   let enemy = null;
   if (idx === 4) enemy = makeEnemy('crate', 1);
   else if (idx === 7) enemy = makeEnemy('slime', 1);
-  else if (idx === 11) enemy = makeEnemy('goblin', 2);
-  else if (chunkForceEnemy) {
-    // 몬스터 러시: 3~5계단 연속 적 배치 (초반 1-Hit 위주, 고층은 2-Hit 혼합)
-    const heavyP = idx < PATTERN_CHUNK_CFG.highFloorHeavyThreshold
-      ? (idx >= 14 ? 0.12 : 0)
-      : Math.min(0.55, 0.30 + (idx - PATTERN_CHUNK_CFG.highFloorHeavyThreshold) * 0.0035);
+  else if (idx === 11) {
+    // Tutorial heavy: story stages with enemy2HitRate 0 (1F) get a 1-Hit
+    // enemy instead, so the data rate is guaranteed, not approximated.
+    enemy = (steamDiff && !(steamDiff.enemy2HitRate > 0))
+      ? makeEnemy('slime', 1) : makeEnemy('goblin', 2);
+  } else if (chunkForceEnemy) {
+    // 몬스터 러시: 연속 적 배치. Story heavy share follows the stage
+    // enemy2HitRate/(enemy1+enemy2) split (0 when the rate is 0);
+    // endless keeps the cumulative-floor heavy curve.
+    let heavyP;
+    if (steamDiff) {
+      const p1 = steamDiff.enemy1HitRate || 0;
+      const p2 = steamDiff.enemy2HitRate || 0;
+      heavyP = (p1 + p2) > 0 ? p2 / (p1 + p2) : 0;
+    } else {
+      heavyP = idx < PATTERN_CHUNK_CFG.highFloorHeavyThreshold
+        ? (idx >= 14 ? 0.12 : 0)
+        : Math.min(0.55, 0.30 + (idx - PATTERN_CHUNK_CFG.highFloorHeavyThreshold) * 0.0035);
+    }
     if (Math.random() < heavyP) enemy = makeEnemy('goblin', 2);
     else enemy = makeEnemy(Math.random() < 0.5 ? 'slime' : 'crate', 1);
-  } else if (idx >= 14 && type === 'normal' && prev.type !== 'fork'
+  } else if (idx >= 14 && !isShopFloor && (steamDiff || type === 'normal') && prev.type !== 'fork'
       // STEAM PATCH: difficulty.enemyChainRate allows back-to-back enemies.
       && (!prev.enemy || (steamDiff && Math.random() < (steamDiff.enemyChainRate || 0)))) {
     const er = Math.random();
@@ -657,25 +806,42 @@ function createStair(idx) {
     else if (er < 0.25) enemy = makeEnemy('crate', 1);
   }
 
-  const isBossWarnFloor = (idx % BOSS_INTERVAL) === (BOSS_INTERVAL - BOSS_APPROACH_STEPS);
-  // 금 간 계단 (30F+ 일반 계단, 적·보스 예고 구간·직전 2연속 금 간 계단 제외)
+  // 금 간 계단: story rolls cracked before crumble/gold and compensates
+  // for enemy-occupied stairs, so the realized rate tracks
+  // difficulty.crackedRate instead of landing at roughly half of it.
   const prev2 = idx >= 2 ? S.stairs[idx - 2] : null;
   const twoConsecCracked = prev.type === 'cracked' && prev2 && prev2.type === 'cracked';
-  if (
-    // STEAM PATCH: difficulty.crackedRate governs from the stage start
-    // (the 30F floor gate would nullify early-stage rates).
-    (steamDiff || idx >= CRACKED_STAIR_MIN_FLOOR) &&
-    type === 'normal' &&
-    !enemy &&
-    !isShopFloor &&
-    !isBossWarnFloor &&
-    prev.type !== 'fork' &&
-    !twoConsecCracked &&
-    S.forkSafeFloors <= 0 &&
-    Math.random() < (steamDiff && Number.isFinite(steamDiff.crackedRate)
-      ? steamDiff.crackedRate : CRACKED_STAIR_CHANCE)
-  ) {
-    type = 'cracked';
+  if (steamDiff) {
+    const p1 = steamDiff.enemy1HitRate || 0;
+    const p2 = steamDiff.enemy2HitRate || 0;
+    const crackedP = Math.min(0.6,
+      (steamDiff.crackedRate || 0) / Math.max(0.35, 1 - (p1 + p2)));
+    if (type === 'normal' && !enemy && steamLocal >= 6
+        && prev.type !== 'fork' && !twoConsecCracked
+        && S.forkSafeFloors <= 0 && Math.random() < crackedP) {
+      type = 'cracked';
+    } else if (type === 'normal' && !enemy && !chunkForceEnemy
+        && idx !== 4 && idx !== 7 && idx !== 11 && prev.type !== 'fork') {
+      const r = Math.random();
+      const crumbleP = S.forkSafeFloors > 0 ? 0 : (steamLocal >= 10 ? 0.12 : 0);
+      if (r < crumbleP) type = 'crumble';
+      else if (r < crumbleP + 0.12) type = 'gold';
+    }
+  } else {
+    const isBossWarnFloor = (idx % BOSS_INTERVAL) === (BOSS_INTERVAL - BOSS_APPROACH_STEPS);
+    if (
+      idx >= CRACKED_STAIR_MIN_FLOOR &&
+      type === 'normal' &&
+      !enemy &&
+      !isShopFloor &&
+      !isBossWarnFloor &&
+      prev.type !== 'fork' &&
+      !twoConsecCracked &&
+      S.forkSafeFloors <= 0 &&
+      Math.random() < CRACKED_STAIR_CHANCE
+    ) {
+      type = 'cracked';
+    }
   }
 
   let hourglass = false;
@@ -1164,23 +1330,20 @@ function advanceOneStep(stair, isFork) {
   // Lightning Gauge Charge (수동 발동 전용 — 20콤보 자동 발동 제거)
   addLightningCharge(LIGHTNING_CFG.chargePerStep);
 
-  // 보스 5계단 전 카운트다운 경고 비프 (BOSS IN 5 → 1)
+  // 보스 예고 카펫 구간 카운트다운 경고 비프 (BOSS IN N → 1, N=approachSteps)
   const remBoss = S.nextBossFloor - S.floor;
-  if (remBoss >= 1 && remBoss <= BOSS_APPROACH_STEPS && remBoss !== S.lastBossCountdown) {
+  if (remBoss >= 1 && remBoss <= steamNextApproachSteps() && remBoss !== S.lastBossCountdown) {
     S.lastBossCountdown = remBoss;
     SFX.bossStepWarn(remBoss);
     flashBorder(PAL.trapMid, 0.16);
   }
 
-  // Boss Floor Reached (금두꺼비 → 도깨비 대왕 → 산군 호랑이 → 이무기 순환, 0.6초 WARNING!! 컷인 후 시작)
+  // Boss Floor Reached (story: stage patternKey/HP from data; endless:
+  // 100F cycle. 0.6초 WARNING!! 컷인 후 시작)
   if (S.floor >= S.nextBossFloor) {
     clearPendingDir();
     S.lastBossCountdown = 0;
-    const bType = getBossTypeForFloor(S.nextBossFloor);
-    advanceBossFloor();
-    heroHop.snap(S.player.x, S.player.y); // 보스전 진입: 호핑 종료
-    ensureStairs();
-    startBossStage(bType);
+    steamStartBossAtFloor(S.nextBossFloor);
     return;
   }
 
@@ -1494,6 +1657,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     startGame();
     steamStageIdx = idx;
     S.nextBossFloor = STEAM_STAGE_TARGETS.slice(0, idx + 1).reduce((a, n) => a + n, 0);
+    S.progressSegmentStart = S.nextBossFloor - STEAM_STAGE_TARGETS[idx];
     S.floor = S.nextBossFloor;
     S.hasStartedClimbing = true;
     ensureStairs();
@@ -1504,10 +1668,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     S.cam.y = S.player.y;
     heroHop.snap(S.player.x, S.player.y); // 스테이지 전환/어시스트 점프: 호핑 종료
     requestInterpSnap();
-    const bType = getBossTypeForFloor(S.nextBossFloor);
-    advanceBossFloor();
-    ensureStairs();
-    startBossStage(bType);
+    steamStartBossAtFloor(S.nextBossFloor);
     steamLastBroadcastFloor = -1;
     steamBroadcastFloor();
   });
@@ -1522,6 +1683,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     steamStageIdx = idx;
     const startFloor = STEAM_STAGE_TARGETS.slice(0, idx).reduce((a, n) => a + n, 0);
     S.nextBossFloor = startFloor + STEAM_STAGE_TARGETS[idx];
+    S.progressSegmentStart = startFloor;
     S.floor = startFloor;
     S.hasStartedClimbing = startFloor > 0;
     ensureStairs();
@@ -1542,6 +1704,7 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     startGame();
     steamStageIdx = STEAM_STAGE_TARGETS ? STEAM_STAGE_TARGETS.length : 0;
     S.nextBossFloor = BOSS_INTERVAL;
+    S.progressSegmentStart = 0;
     steamLastBroadcastFloor = -1;
     steamBroadcastFloor();
   });
@@ -1752,8 +1915,7 @@ function updateFixed(dt) {
         showBanner('⚡ DASH END!', '다음 방향 화살표 확인 (0.25s 착지 보호)', PAL.cyanMid, PAL.void, 0.75);
 
         if (S.floor >= S.nextBossFloor) {
-          const bt = getBossTypeForFloor(S.nextBossFloor);
-          advanceBossFloor(); heroHop.snap(S.player.x, S.player.y); startBossStage(bt);
+          steamStartBossAtFloor(S.nextBossFloor);
         } else if (S.floor >= S.nextShopFloor) {
           S.nextShopFloor += SHOP_INTERVAL; S.isBossShop = false; openShop();
         }
@@ -1771,7 +1933,7 @@ function updateFixed(dt) {
     if (S.feverTimer > 0) {
       S.crackedTimer = 0;
     } else if (S.hasStartedClimbing && S.landingTimerGrace <= 0) {
-      S.timeGauge -= getDrainPerSec() * steamGaugeDrainMult() * dt; // STEAM PATCH: difficulty.gaugeDrainMult
+      S.timeGauge -= steamDrainPerSec() * dt; // STEAM PATCH: stage-local drain x gaugeDrainMult
       if (S.timeGauge <= 0) { S.timeGauge = 0; triggerGameOver('시간 게이지가 소진되었습니다!', 'knockback', -S.player.dir); return; }
       const cur = S.stairs[S.floor];
       if (cur && cur.type === 'crumble') {
@@ -2111,7 +2273,7 @@ function drawBossCarpetStair(s, ox, oy, isNext) {
   const sy = Math.round(oy + s.y);
   const hw = Math.floor(STAIR_W / 2);
   const sh = STAIR_H;
-  const isBossGate = s.index > 0 && s.index % BOSS_INTERVAL === 0;
+  const isBossGate = steamIsBossGateFloor(s.index);
   const prev = s.index > 0 ? S.stairs[s.index - 1] : null;
   const isFirstCarpet = !prev || prev.type !== 'boss_carpet';
 
@@ -2180,7 +2342,7 @@ function drawBossCarpetStair(s, ox, oy, isNext) {
 function drawBossCountdownBanner() {
   if (S.state !== 'PLAYING' && S.state !== 'AUTO_MOVE') return;
   const rem = S.nextBossFloor - S.floor;
-  if (rem < 1 || rem > BOSS_APPROACH_STEPS) return;
+  if (rem < 1 || rem > steamNextApproachSteps()) return;
   const blink = S.tickCount % 10 < 5;
   const bw = VIEW.isPC ? 210 : 228;
   const bx = Math.round((W - bw) / 2);
@@ -2285,7 +2447,7 @@ function render() {
   // 0패스: 보스 층 도달 발판 뒤쪽 던전 아치 입구 & 횃불 (계단·플레이어를 가리지 않는 배경 레이어)
   for (let i = minI; i <= maxI; i++) {
     const st = S.stairs[i];
-    if (st.type === 'boss_carpet' && st.index > 0 && st.index % BOSS_INTERVAL === 0) {
+    if (st.type === 'boss_carpet' && steamIsBossGateFloor(st.index)) {
       drawBossDungeonArch(st, ox, oy);
     }
   }
@@ -2301,8 +2463,8 @@ function render() {
     const st = S.stairs[i];
     if (st.type === 'boss_carpet') {
       drawBossCarpetStair(st, ox, oy, i === S.floor + 1);
-      if (st.index > 0 && st.index % BOSS_INTERVAL === 0 && shouldShowWaitingMiniBoss(st.index)) {
-        drawWaitingMiniBoss(getBossTypeForFloor(st.index), Math.round(ox + st.x), Math.round(oy + st.y), S.tickCount);
+      if (steamIsBossGateFloor(st.index) && shouldShowWaitingMiniBoss(st.index)) {
+        drawWaitingMiniBoss(steamBossTypeForFloor(st.index), Math.round(ox + st.x), Math.round(oy + st.y), S.tickCount);
       }
     } else {
       drawStair(st, ox, oy, i === S.floor + 1, isTele && i > S.floor && i <= S.floor + wSteps);
@@ -2457,7 +2619,7 @@ function updateLightningButtonUI() {
 }
 
 function updatePanel() {
-  document.getElementById('readDrain').textContent = `${(getDrainPerSec() * steamGaugeDrainMult()).toFixed(2)} /s`;
+  document.getElementById('readDrain').textContent = `${steamDrainPerSec().toFixed(2)} /s`;
   document.getElementById('readRecover').textContent = `+${getRecoveryPerStep().toFixed(2)}`;
   document.getElementById('readKickKO').textContent = `${S.kickKOs} KO`;
   document.getElementById('readBossBest').textContent = `${S.bossKOs} / ${S.bestFloor}F`;
@@ -2991,6 +3153,7 @@ export {
   clearPendingDir,
   dispatchDirInput,
   drawBossDungeonArch,
+  ensureNextBossFloorAfterCurrent,
   drawFeverFrame,
   drawShieldShards,
   drawSpriteFrame,
