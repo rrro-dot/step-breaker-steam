@@ -408,7 +408,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .chibi-perch[data-ability="lightning_dash"]{right:calc(var(--wing-w) - 4.6cqw);bottom:calc(var(--canvas-bottom,0px) + .8cqw);--fire-x:-6cqw;}
 .chibi-perch[data-ability="fever"]{left:calc(var(--wing-w)/2);top:69%;--fire-x:0cqw;}
 .chibi-perch[data-ability="shield"]{left:var(--wing-w);bottom:calc(var(--canvas-bottom,0px) + .5cqw);--fire-x:4.5cqw;}
-.chibi-perch[data-ability="sister_wave"]{left:calc(var(--wing-w) + .9cqw);bottom:calc(var(--canvas-bottom,0px) + var(--perch-y,10%));--fire-x:6cqw;}
+.chibi-perch[data-ability="sister_wave"]{left:calc(var(--wing-w) - 2.3cqw);bottom:calc(var(--canvas-bottom,0px) + var(--perch-y,10%));--fire-x:6cqw;}
 .chibi-perch[data-ability="synergy_5"]{left:2.2cqw;bottom:calc(var(--canvas-bottom,0px) + 7.5cqw);--fire-x:0cqw;}
 .chibi-perch[data-ability="synergy_6"]{left:calc(var(--wing-w) - 2.2cqw);bottom:calc(var(--canvas-bottom,0px) + 7.5cqw);--fire-x:0cqw;}
 .chibi-perch[data-ability="synergy_7"]{right:calc(var(--wing-w) - 3.8cqw);bottom:calc(var(--canvas-bottom,0px) + 7.5cqw);--fire-x:0cqw;}
@@ -448,12 +448,6 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 @keyframes chibiFire{0%{transform:translateX(-50%) translate(0,0)}
   35%,65%{transform:translateX(-50%) translate(var(--fire-x,0),-2.6cqw) scale(1.12)}
   100%{transform:translateX(-50%) translate(0,0)}}
-#stageProgressRail{position:absolute;left:calc(var(--wing-w) + .45cqw);top:9%;bottom:7%;width:.5cqw;z-index:7;
-  background:#0a090f;border:1px solid rgba(242,233,228,.45);pointer-events:none;}
-#stageProgressFill{position:absolute;left:0;right:0;bottom:0;height:0%;background:var(--royal-purple);}
-#stageProgressRail .rail-label{position:absolute;left:50%;transform:translateX(-50%);font-family:var(--font-pixel);
-  font-size:.72cqw;color:var(--royal-ivory);background:rgba(24,19,38,.85);padding:.05cqw .3cqw;white-space:nowrap;}
-#railTargetLabel{top:-1.5cqw;} #railStartLabel{bottom:-1.5cqw;}
 .prince-wrap[data-mood="fever"] .silhouette{filter:none;}
 .prince-wrap[data-mood="danger"] .char-tag{background:var(--royal-purple);}
 .prince-mood{position:absolute;top:6%;right:12%;font-size:1.7cqw;z-index:4;display:none;}
@@ -465,16 +459,41 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
   padding:.3cqw .55cqw;border:3px solid var(--royal-gold);background:var(--royal-panel);
   color:var(--royal-ivory);box-shadow:3px 3px 0 #000;}
 #prince-portrait-box{bottom:4.6cqw;}
-#boss-portrait-box{bottom:13.5cqw;}
-[data-standing="phase_1"] .standing-box{border-color:var(--royal-gold);background:#2B1F3D;}
-[data-standing="phase_2"] .standing-box{border-color:var(--royal-purple);background:#372B56;}
-[data-standing="phase_3"] .standing-box{border-color:var(--royal-ruby);background:#4A1030;}
-[data-standing="phase_3_damaged"] .standing-box{border-color:var(--royal-ruby);background:#660B21;color:#FF859D;}
-[data-standing="react_mock"] .standing-box{border-color:var(--royal-gold);background:#8C3BFF;}
-[data-standing="react_dash"] .standing-box{border-color:#FF4D6D;background:#372B56;}
-[data-standing="react_fever"] .standing-box{border-color:#F2C244;background:#660B21;}
-[data-standing="react_hit"] .standing-box{border-color:#FF4D6D;background:#181326;color:#FF859D;}
-[data-standing="react_combo"] .standing-box{border-color:#8C3BFF;background:#2B1F3D;}
+/* Boss portrait frame doubles as the stage progress gauge: the fill
+   layer rises bottom->top with --boss-progress (hud.js, floor-changed).
+   X-1 prelude: purple backlight + silhouette; X-2 boss: ruby aura. */
+#boss-portrait-box{position:absolute;left:50%;transform:translateX(-50%);bottom:12%;width:78%;height:76%;
+  z-index:1;overflow:hidden;pointer-events:none;border:3px solid var(--royal-gold);
+  background:#181326;box-shadow:3px 3px 0 #000;
+  --boss-progress:0%;--boss-gauge-color:#8C3BFF;}
+#boss-portrait-box[data-mode="boss"]{--boss-gauge-color:#FF4D6D;}
+.boss-gauge-fill{position:absolute;left:0;right:0;bottom:0;height:var(--boss-progress);
+  background:var(--boss-gauge-color);transition:height .18s steps(4,end);}
+.boss-silhouette-dummy{position:absolute;top:16%;left:50%;transform:translateX(-50%);z-index:3;
+  display:none;flex-direction:column;align-items:center;color:#FF4D6D;
+  text-shadow:0 0 .6cqw #FF4D6D,2px 2px 0 #000;}
+.boss-eyes{font-size:1.5cqw;display:flex;gap:1.4cqw;}
+.boss-fangs{font-size:1cqw;display:flex;gap:1cqw;margin-top:.5cqw;}
+#bossStandingWrap[data-silhouette="true"] .boss-silhouette-dummy{display:flex;}
+#bossStandingWrap[data-silhouette="true"] #bossStanding,
+#bossStandingWrap[data-silhouette="true"] .boss-placeholder .silhouette{filter:brightness(0);}
+#bossStandingWrap[data-silhouette="true"] .boss-placeholder{border-color:transparent;background:transparent;}
+#bossStandingWrap[data-silhouette="true"] .boss-placeholder .ph-label{visibility:hidden;}
+.standing-label{position:absolute;left:50%;transform:translateX(-50%);top:.45cqw;z-index:4;pointer-events:none;
+  font-family:var(--font-pixel);font-size:.78cqw;letter-spacing:.03em;white-space:nowrap;
+  padding:.3cqw .55cqw;border:3px solid var(--royal-gold);background:var(--royal-panel);
+  color:var(--royal-ivory);box-shadow:3px 3px 0 #000;}
+.standing-label.is-pop{animation:standingPop .15s steps(2,end) 1;}
+.standing-label.is-shake{animation:standingShake .18s steps(3,end) 1;}
+[data-standing="phase_1"] .standing-box,[data-standing="phase_1"] .standing-label{border-color:var(--royal-gold);background:#2B1F3D;}
+[data-standing="phase_2"] .standing-box,[data-standing="phase_2"] .standing-label{border-color:var(--royal-purple);background:#372B56;}
+[data-standing="phase_3"] .standing-box,[data-standing="phase_3"] .standing-label{border-color:var(--royal-ruby);background:#4A1030;}
+[data-standing="phase_3_damaged"] .standing-box,[data-standing="phase_3_damaged"] .standing-label{border-color:var(--royal-ruby);background:#660B21;color:#FF859D;}
+[data-standing="react_mock"] .standing-box,[data-standing="react_mock"] .standing-label{border-color:var(--royal-gold);background:#8C3BFF;}
+[data-standing="react_dash"] .standing-box,[data-standing="react_dash"] .standing-label{border-color:#FF4D6D;background:#372B56;}
+[data-standing="react_fever"] .standing-box,[data-standing="react_fever"] .standing-label{border-color:#F2C244;background:#660B21;}
+[data-standing="react_hit"] .standing-box,[data-standing="react_hit"] .standing-label{border-color:#FF4D6D;background:#181326;color:#FF859D;}
+[data-standing="react_combo"] .standing-box,[data-standing="react_combo"] .standing-label{border-color:#8C3BFF;background:#2B1F3D;}
 .standing-box.is-pop{animation:standingPop .15s steps(2,end) 1;}
 .standing-box.is-shake{animation:standingShake .18s steps(3,end) 1;}
 @keyframes standingPop{0%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-6px)}100%{transform:translateX(-50%) translateY(0)}}
@@ -610,11 +629,6 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
     </div>
   </section>
 
-  <div id="stageProgressRail" aria-hidden="true">
-    <div id="stageProgressFill"></div>
-    <span class="rail-label" id="railTargetLabel">20F</span>
-    <span class="rail-label" id="railStartLabel">0F</span>
-  </div>
   <!-- 중앙 플레이필드: 실제 게임 (기존 DOM id 유지) -->
   <main id="workspace" class="workspace">
     <section id="cabinet" class="cabinet">
@@ -725,7 +739,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
       <h2 class="boss-name" id="bossName">라비</h2>
     </div>
     <div class="boss-wrap" id="bossStandingWrap" data-expr="normal" data-standing="phase_1">
-      <div class="standing-box" id="boss-portrait-box">BOSS: phase_1</div>
+      <div id="boss-portrait-box" data-mode="prelude" aria-hidden="true"><div class="boss-gauge-fill"></div><div class="boss-silhouette-dummy"><span class="boss-eyes"><i>●</i><i>●</i></span><span class="boss-fangs"><i>▼</i><i>▼</i></span></div><span class="standing-label" id="bossStandingLabel">BOSS: phase_1</span></div>
       <img id="bossStanding" class="bpm-bounce" src="./assets/steam_waifu/1f_rabi_idle.png" alt="스테이지 보스 스탠딩">
       <div id="bossPlaceholder" class="char-placeholder boss-placeholder bpm-bounce art-missing" aria-label="보스 스탠딩 자리 (플레이스홀더)">
         <div class="silhouette">🐰</div>

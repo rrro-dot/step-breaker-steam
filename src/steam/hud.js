@@ -1,5 +1,5 @@
 // Steam HUD (full-height 3-column theater + Clippy-style chibi overlay):
-// stage badge, floor progress rail, boss/prince wings, chibi skill perches
+// stage badge, boss-frame progress gauge, boss/prince wings, chibi perches
 // on UI frame edges (metaUnlocks; central lane is a no-fly zone),
 // character art fallback, BGM beat sync, fail-assist, F9 debug drawer. Stage data comes from src/steam/data/stages.json (single source,
 // via its generated JS mirror); the engine only broadcasts neutral events
@@ -132,15 +132,18 @@ export function initSteamHud({ locale = 'ko' } = {}) {
       floorEl.textContent = String(at.progress);
       if (targetEl) targetEl.textContent = String(at.stage.targetFloors);
     }
-    // Slim vertical progress rail on the central lane's left boundary.
-    const fill = $('stageProgressFill');
-    if (fill) {
+    // Boss portrait frame is the progress gauge (no central-lane rail):
+    // fill rises bottom->top. X-1 prelude = purple + silhouette until
+    // 100% reveal; X-2 boss = ruby aura; endless = ruby, 100F cycle.
+    const bossFrame = $('boss-portrait-box'), bossWrapEl = $('bossStandingWrap');
+    if (bossFrame) {
       const ratio = at.endless ? ((floor % 100) / 100)
         : Math.min(1, at.progress / Math.max(1, at.stage.targetFloors));
-      fill.style.height = `${Math.round(ratio * 100)}%`;
+      const prelude = !at.endless && at.stage.type === 'prelude';
+      bossFrame.dataset.mode = prelude ? 'prelude' : 'boss';
+      bossFrame.style.setProperty('--boss-progress', `${Math.round(ratio * 100)}%`);
+      if (bossWrapEl) bossWrapEl.dataset.silhouette = String(prelude && ratio < 1);
     }
-    const railT = $('railTargetLabel');
-    if (railT) railT.textContent = at.endless ? '100F' : `${at.stage.targetFloors}F`;
     // Reaching a later stage counts as success: reset the fail streak.
     if (!at.endless && failStage >= 0 && at.index > failStage) resetFails();
     if (at.endless) resetFails();
@@ -251,7 +254,7 @@ export function initSteamHud({ locale = 'ko' } = {}) {
       ready: (a.sisterSteps || 0) >= sisterNeed - 1,
       badge: `${a.sisterSteps || 0}/${sisterNeed}`, badgeAlways: true,
       dots: sisterNeed, dotsOn: a.sisterSteps || 0 });
-    // Sister perch climbs the progress rail as steps accumulate.
+    // Sister perch climbs the left-wing inner edge as steps accumulate.
     const sisterSlot = slots.sister_wave;
     if (sisterSlot) {
       const r = Math.max(0, Math.min(1, (a.sisterSteps || 0) / sisterNeed));
@@ -313,7 +316,7 @@ export function initSteamHud({ locale = 'ko' } = {}) {
     ratio: 0, bossFight: false, bossHpRatio: null,
     interrupt: null, timer: 0, prevCombo: 0, debugBase: null, debugFeverHold: false,
   };
-  const princeBox = $('prince-portrait-box'), bossBox = $('boss-portrait-box');
+  const princeBox = $('prince-portrait-box'), bossBox = $('bossStandingLabel');
   function basePhase() {
     if (standing.debugBase) return standing.debugBase;
     if (standing.bossFight) {
