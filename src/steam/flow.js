@@ -60,8 +60,13 @@ const STRINGS = {
     preludeNext: (id) => `▶ Start ${id}`, preludeMark: 'Prelude', bossMark: 'Boss' },
 };
 
-export const FLOW_STATES = ['TITLE_MENU', 'STORY_INTRO', 'STAGE_CLIMB', 'PRELUDE_CLEAR',
-  'BOSS_INTRO', 'BOSS_FIGHT', 'VICTORY_TALK', 'BAD_END', 'GOOD_END', 'EPILOGUE'];
+// Strict chapter loop: CHAPTER_INTRO → STAGE_CLIMB → BOSS_REACHED →
+// BOSS_FIGHT → VICTORY_TALK → (BAD_END | ALLY_JOIN) → NEXT_CHAPTER →
+// CHAPTER_INTRO … (X-1 prelude: CHAPTER_INTRO → STAGE_CLIMB →
+// PRELUDE_CLEAR → NEXT_CHAPTER → X-2 CHAPTER_INTRO.)
+export const FLOW_STATES = ['TITLE_MENU', 'STORY_INTRO', 'CHAPTER_INTRO',
+  'STAGE_CLIMB', 'PRELUDE_CLEAR', 'BOSS_REACHED', 'BOSS_FIGHT',
+  'VICTORY_TALK', 'BAD_END', 'ALLY_JOIN', 'NEXT_CHAPTER', 'EPILOGUE'];
 
 export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [0],
   dev = false, storage = null } = {}) {
@@ -163,8 +168,11 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     && !!save().reachedDialogue[stageData(stageIndex).id];
 
   function setState(next) {
+    if (state === next && stage.dataset.flowState === next) { updateDirectBtn(); return; }
     state = next;
     stage.dataset.flowState = next;
+    window.dispatchEvent(new CustomEvent('steam:flow-state',
+      { detail: { state: next, stageIndex, mode } }));
     updateDirectBtn();
     tutorial.classList.toggle('open',
       state === 'STAGE_CLIMB' && mode === 'story' && stageIndex === 0 && floor <= 5);
@@ -350,12 +358,19 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     closePanel();
     nextBtn.classList.remove('open');
     taunt.classList.remove('open');
-    setState('STAGE_CLIMB');
+    setState('CHAPTER_INTRO');
     const sd = stageData(stageIndex);
     const isRetry = lastStartedStage === stageIndex;
     lastStartedStage = stageIndex;
+    const introMs = isRetry ? 300 : 900;
     showScene('stage', `CHAPTER ${sd.chapter}`, `STAGE ${sd.id}`,
-      `GOAL : ${sd.targetFloors}F`, isRetry ? 300 : 900);
+      `GOAL : ${sd.targetFloors}F`, introMs);
+    const introStage = stageIndex;
+    setTimeout(() => {
+      if (state === 'CHAPTER_INTRO' && stageIndex === introStage && mode === 'story') {
+        setState('STAGE_CLIMB');
+      }
+    }, introMs);
     if (stageData(stageIndex).id === '1-2') grantUnlock('lightning_dash');
     dispatchMetaUnlocks(false);
     window.dispatchEvent(new CustomEvent('steam:start-stage',
@@ -427,16 +442,31 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     nextBtn.classList.add('open');
     updateDirectBtn();
   }
-  function showGoodEnd(i) {
+  // ALLY_JOIN: boss joins + chapter ability unlock cut-in. Waits for
+  // Space/Enter (NEXT_CHAPTER) — never auto-advances.
+  function showAllyJoin(i) {
+    setState('ALLY_JOIN');
     pendingNextStage = i + 1;
     pauseGame(true);
-    nextBtn.textContent = S.preludeNext(stageData(i + 1).id);
+    const sd = stageData(i);
+    const unlock = META_UNLOCKS.find((u) => u.unlockAfterChapter === sd.chapter);
+    showScene('join', 'ALLY JOIN!', S.joinBanner(pick(sd.boss.name)),
+      unlock ? `🔓 ${unlock.id}` : '', 2400);
+    nextBtn.textContent = i + 1 >= STAGES.length
+      ? S.epilogueTitle : S.preludeNext(stageData(i + 1).id);
     nextBtn.classList.add('open');
     updateDirectBtn();
   }
+  function advancePending() {
+    if (pendingNextStage === null) return;
+    const next = pendingNextStage;
+    setState('NEXT_CHAPTER');
+    if (next >= STAGES.length) { pendingNextStage = null; nextBtn.classList.remove('open'); showEpilogue(); }
+    else startStage(next);
+  }
   nextBtn.addEventListener('click', (e) => {
     e.stopPropagation(); nextBtn.blur();
-    if (pendingNextStage !== null) startStage(pendingNextStage);
+    advancePending();
   });
   directBtn.addEventListener('click', (e) => { e.stopPropagation(); directBtn.blur(); openDirectDialogue(); });
 
@@ -470,7 +500,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   });
   window.addEventListener('steam:boss-intro', () => {
     if (mode !== 'story') return;
-    setState('BOSS_INTRO');
+    setState('BOSS_REACHED');
     const sd = stageData(stageIndex);
     showScene('warning', 'WARNING // BOSS', pick(sd.boss.name),
       ARCHETYPE[sd.boss.patternKey] || 'RUSH!', 1100);
@@ -503,9 +533,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     // No dialogue claimed the clear (should not happen: placeholder data
     // covers every boss stage). Advance directly — never a shop detour.
     recordClear(i);
-    setState('GOOD_END');
-    if (i >= STAGES.length - 1) showEpilogue();
-    else showGoodEnd(i);
+    showAllyJoin(i);
   });
   window.addEventListener('steam:dialogue-opened', (e) => {
     if (!e.detail) return;
@@ -528,10 +556,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     const i = e.detail.stageIndex;
     if (e.detail.correct) {
       recordClear(i);
-      setState('GOOD_END');
-      // Hard stop: wait for Space/Enter before the next chapter 0F.
-      if (i >= STAGES.length - 1) showEpilogue();
-      else showGoodEnd(i);
+      showAllyJoin(i); // waits for Space/Enter → NEXT_CHAPTER
     } else {
       pendingBadEnd = { stageIndex: i };
       setState('BAD_END');
@@ -574,6 +599,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   document.addEventListener('keydown', (e) => {
     if (['ArrowLeft', 'ArrowRight', 'a', 'd', 'A', 'D'].includes(e.key)) {
       hideScene('stage'); // first direction input cancels stage banner
+      if (state === 'CHAPTER_INTRO') setState('STAGE_CLIMB');
     }
     if (scene.classList.contains('warning')
         && (e.key === ' ' || e.key === 'Enter')) {
@@ -586,7 +612,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     if (dlgOpen) return;
     if (e.key === 'Escape') {
       if (pauseOpen) { e.preventDefault(); closePause(); }
-      else if (mode === 'story' && (state === 'STAGE_CLIMB' || state === 'BOSS_FIGHT')
+      else if (mode === 'story' && (state === 'CHAPTER_INTRO' || state === 'STAGE_CLIMB' || state === 'BOSS_FIGHT')
         && !engineDying && !engineGameOver) {
         e.preventDefault(); showPause();
       }
@@ -595,7 +621,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     if (pendingNextStage !== null && nextBtn.classList.contains('open')) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault(); e.stopPropagation();
-        startStage(pendingNextStage);
+        advancePending();
       }
       return;
     }

@@ -78,3 +78,6 @@
 #stage.scene-shake{animation:sceneShake .15s linear}
 @keyframes sceneShake{0%{transform:translate(0,0)}25%{transform:translate(4px,-2px)}
   50%{transform:translate(-4px,2px)}75%{transform:translate(3px,1px)}100%{transform:none}}
+
+#flowSceneBanner.join{background:#241640;border-top:3px solid #FF4D6D;border-bottom:3px solid #FF4D6D}
+#flowSceneBanner.join .scene-kicker{color:#FF4D6D}
