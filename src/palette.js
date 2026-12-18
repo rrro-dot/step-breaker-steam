@@ -1,4 +1,4 @@
-// palette.js — 단청 오방색 32색 고정 팔레트(PAL), 720×(Adaptive H×2) 캔버스(논리 360×640~820), 정수 픽셀 드로잉 유틸 (리프 모듈)
+// palette.js — 단청 오방색 32색 고정 팔레트(PAL), 스팀판 논리 640×360 고정(ART_RULES Layer 2 v1), 정수 픽셀 드로잉 유틸 (리프 모듈)
 
 // =====================================================================
 // 1. 32-COLOR FIXED PALETTE (단청 오방색 · PIXEL-PERFECT · ZERO ALPHA BLENDING)
@@ -64,7 +64,8 @@ for (const [oldKey, newKey] of Object.entries(PAL_ALIAS)) PAL[oldKey] = PAL[newK
 const PAL_KEYS = Object.keys(PAL).slice(0, 32); // 인덱스 0..31 = 32색 본체
 
 // =====================================================================
-// 2. CANVAS — PC(480~640×360, 창 비율 가변) / 모바일(360×Adaptive H 640~820) 자동 전환 (실제 버퍼 RES 2배)
+// 2. CANVAS — 스팀판 가로 640×360 고정 + 정수 배율·레터박스 (ART_RULES Layer 2 v1, 2026-12-18)
+//    구 세로 모드 코드는 모바일판 호환용으로만 남긴다 (스팀 셸에서는 'steam' 모드 사용)
 // 게임 로직·procedural 도형은 모두 논리 좌표(W×H)로 그리고, 기본 변환으로 2배 확대.
 // 고해상도 스프라이트(시트 res > 1)는 1:1 디바이스 픽셀로 찍혀 디테일이 살아남.
 // =====================================================================
@@ -76,6 +77,8 @@ const MOBILE_W_MAX = 600;  // 세로 모드 최대 논리 폭 — 폴드 펼침�
 const MIN_H = 640;
 const MAX_H = 820;
 const RES = 2;
+const LOGICAL_W = 640; // ART_RULES Layer 2: 논리 해상도 고정
+const LOGICAL_H = 360;
 let W = MOBILE_W;
 let H = 780;
 
@@ -169,7 +172,14 @@ function resizeLogicalCanvas(vw, vh, hudTopCss = 0, safeBottomCss = 0, mode = 'm
   let cssW = vw || MOBILE_W;
   let cssH = vh || 780;
 
-  if (isPC) {
+  if (mode === 'steam') {
+    // 가로 640×360 고정, 정수 배율만 (720p×2·1080p×3·1440p×4·4K×6), 남는 공간 레터박스
+    nextW = LOGICAL_W;
+    nextH = LOGICAL_H;
+    intScale = Math.max(1, Math.min(Math.floor((vw || LOGICAL_W) / LOGICAL_W), Math.floor((vh || LOGICAL_H) / LOGICAL_H)));
+    cssW = LOGICAL_W * intScale;
+    cssH = LOGICAL_H * intScale;
+  } else if (isPC) {
     nextW = computePCLogicalWidth(vw, vh);
     nextH = PC_H;
     const disp = computePCDisplaySize(vw, vh, nextW);
@@ -187,8 +197,8 @@ function resizeLogicalCanvas(vw, vh, hudTopCss = 0, safeBottomCss = 0, mode = 'm
 
   W = nextW;
   H = nextH;
-  VIEW.mode = isPC ? 'pc' : 'mobile';
-  VIEW.isPC = isPC;
+  VIEW.mode = mode === 'steam' ? 'steam' : (isPC ? 'pc' : 'mobile');
+  VIEW.isPC = isPC || mode === 'steam';
   VIEW.w = nextW;
   VIEW.h = nextH;
   VIEW.hudTop = nextHudTop;
@@ -202,7 +212,7 @@ function resizeLogicalCanvas(vw, vh, hudTopCss = 0, safeBottomCss = 0, mode = 'm
   if (canvas.width !== targetW) canvas.width = targetW;
   if (canvas.height !== targetH) canvas.height = targetH;
   resetRenderTransform();
-  return { mode: VIEW.mode, isPC, w: W, h: H, hudTop: nextHudTop, safeBottom: nextSafeBottom, intScale, cssW, cssH };
+  return { mode: VIEW.mode, isPC: VIEW.isPC, w: W, h: H, hudTop: nextHudTop, safeBottom: nextSafeBottom, intScale, cssW, cssH };
 }
 
 // 캔버스 폰트 미리 불러오기 (SIL OFL 1.1): 주 폰트 다젤DS15 + 이모지 전용 SBEmoji12(Mona12 이모지 서브셋)
@@ -219,6 +229,8 @@ function rect(x, y, w, h, color) {
 }
 
 export {
+  LOGICAL_W,
+  LOGICAL_H,
   MOBILE_W_MAX,
   MIN_H,
   H,

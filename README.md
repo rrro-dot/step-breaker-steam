@@ -11,8 +11,9 @@
 - 스테이지 루프: 목표 층수 등반 → 보스전 → 격파 시 대화 + 2지선다 자동 오픈
   (오답 시 코믹 튕김 사망 / 정답 시 CG 해금·동료 합류 후 보상 상점).
   대사 데이터가 아직 없는 2~9F는 격파 후 보상 상점으로 바로 간다
-- 레이아웃: CENTERED_WINGS — 중앙 360×640 논리 좌표 Canvas(물리·판정 보존),
-  좌우 DOM 윙(스탠딩 일러스트·표정·대사·다국어 ko/zh-CN/en)
+- 레이아웃: 가로 640×360 논리 해상도 고정 + 정수 배율·레터박스
+  (ART_RULES Layer 2 v1, 2026-12-18 확정 — 구 CENTERED_WINGS 세로안은 폐기).
+  DOM 오버레이(스탠딩 일러스트·표정·대사·다국어 ko/zh-CN/en)는 화면 위에 얹는다
 - 개발 기간 1~2개월 단기전. 과도한 볼륨 확장보다 완성도와 숏폼 킬링 장면에 집중
 
 ## 실행 (프로토타입)
@@ -33,7 +34,8 @@ python3 -m http.server 8765
 - `docs/PACKAGING.md` — Electron 확정, Steamworks 바인딩은 오버레이 테스트 후 결정
 - `docs/architecture-notes.md` — 저장소 실사와 분기 설계, 저장소 분리 결정
 - `docs/PROTOTYPE.md` — 프로토타입 패치 요약과 검증 결과
-- `docs/centered-wings-mockup.html` — 레이아웃 목업 (상태·언어·세이프존 토글)
+- `docs/ART_RULES.md` — 도트 규격 Layer 2 (640×360, 64×64 셀, 4-Step 공정)
+- `docs/centered-wings-mockup.html` — 구 레이아웃 목업 (폐기, 기록용)
 
 ## 원본과의 관계
 

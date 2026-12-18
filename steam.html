@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Step Breaker: Royal Tower — Steam CENTERED_WINGS</title>
+<title>Step Breaker: Royal Tower — Steam 640×360</title>
 <!-- 왕실 탑 테마 확정 (이종족 막내 왕자 + 장신 누님 보스 8+1). 엔진 DOM id와 palette.js 리사이즈는 불변, 스테이지 데이터는 src/steam/data/stages.json 단일 소스. -->
 <style>
     @font-face {
@@ -383,7 +383,7 @@
     }
 
 
-/* ===== STEAM CENTERED_WINGS shell — Royal Tower ===== */
+/* ===== STEAM shell — Royal Tower, 가로 640×360 (ART_RULES Layer 2 v1, 구 CENTERED_WINGS 폐기) ===== */
 :root{
   --royal-black:#14121D; --royal-panel:#1d192b;
   --royal-ivory:#F6F1E7; --royal-gold:#E5B84B; --royal-crimson:#C92A42;
@@ -397,7 +397,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .stage{position:relative;width:min(100dvw,calc(100dvh*16/9));aspect-ratio:16/9;max-height:100dvh;
   container-type:inline-size;overflow:hidden;background:var(--royal-black);
   border:3px solid var(--royal-gold);
-  display:grid;grid-template-columns:minmax(0,656fr) minmax(0,608fr) minmax(0,656fr);}
+  display:block;} /* 플레이필드가 화면 전체, 윙은 오버레이 */
 .stage>*{min-width:0;min-height:0;} /* fr tracks must shrink below content min-size, else right wing overflows */
 /* BGM beat bounce (Helltaker-style), synced via --beat-duration */
 .bpm-bounce{transform-origin:bottom center;animation:beatBounce var(--beat-duration) steps(2,end) infinite;}
@@ -405,10 +405,10 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .art-missing{display:none !important;}
 
 /* --- left wing: stage HUD + small prince portrait (bottom) --- */
-.wing-left{position:relative;overflow:hidden;display:flex;flex-direction:column;padding:4% 6% 0;
+.wing-left{position:absolute;left:0;top:0;bottom:0;width:23%;z-index:5;pointer-events:none;overflow:hidden;display:flex;flex-direction:column;padding:4% 6% 0;
   background:radial-gradient(120% 90% at 30% 15%,rgba(201,42,66,.28) 0%,transparent 55%),
              radial-gradient(90% 70% at 50% 100%,rgba(229,184,75,.16) 0%,transparent 60%),
-             var(--royal-black);}
+             rgba(20,18,29,.55);}
 .hud-card{background:var(--royal-panel);border:3px solid var(--royal-gold);box-shadow:4px 4px 0 #000;
   padding:.7cqw 1cqw;margin-bottom:.8cqw;position:relative;z-index:3;}
 .stage-badge{display:flex;align-items:baseline;gap:.8cqw;}
@@ -443,8 +443,8 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .clue.got{background:var(--royal-gold);color:var(--royal-black);font-weight:800;border-color:var(--royal-gold);}
 
 /* --- central playfield: existing game DOM ids live here (unchanged) --- */
-.workspace{width:100%;height:100%;min-height:0;display:block;background:#0B0B14;overflow:hidden;box-shadow:0 0 0 2px rgba(229,184,75,.35),0 0 4cqw rgba(0,0,0,.6);z-index:4;}
-.cabinet{width:100%;height:100%;}
+.workspace{position:absolute;inset:0;width:100%;height:100%;min-height:0;display:flex;align-items:center;justify-content:center;background:#0B0B14;overflow:hidden;box-shadow:0 0 0 2px rgba(229,184,75,.35),0 0 4cqw rgba(0,0,0,.6);z-index:4;}
+.cabinet{flex:none;} .wing-utils{pointer-events:auto;}
 .viewport-wrap{width:100%;height:100%;}
 #controlsRow{display:none !important;} /* touch controls replaced by keyboard + right-wing hints */
 .btn-pause{width:2.2cqw;height:3.4cqw;font-size:1cqw;top:.6cqw;left:.6cqw;}
@@ -458,7 +458,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
 .shop-overlay{padding:1.4cqw}
 
 /* --- right wing: tall boss standing (full height) + overlays --- */
-.wing-right{position:relative;overflow:hidden;
+.wing-right{position:absolute;right:0;top:0;bottom:0;width:23%;z-index:5;pointer-events:none;overflow:hidden;
   background:radial-gradient(110% 85% at 75% 30%,rgba(201,42,66,.3) 0%,transparent 55%),
              radial-gradient(80% 60% at 50% 100%,rgba(229,184,75,.14) 0%,transparent 60%),
              var(--royal-black);}
@@ -753,6 +753,7 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
   const { initSteamHud } = await import('./src/steam/hud.js');
   const { initSteamFlow } = await import('./src/steam/flow.js');
   const { default: stage1 } = await import('./src/themes/royal_tower/dialogues.stage1.js');
+  const { default: stage2 } = await import('./src/themes/royal_tower/dialogues.stage2.js');
   const { default: flowText } = await import('./src/themes/royal_tower/flowText.js');
   // Locale: ?lang=zh-CN / ?lang=en (default ko). ?dev=1 unlocks all stages
   // and endless mode for testing.
@@ -760,14 +761,20 @@ body{display:flex;align-items:center;justify-content:center;font-family:var(--fo
   const lang = params.get('lang');
   const locale = ['ko','zh-CN','en'].includes(lang) ? lang : 'ko';
   const hud = initSteamHud({ locale });
-  initSteamDialogue({ stageData: stage1, stageIndex: 0, locale,
+  const dialogue = initSteamDialogue({ dialogues: { 0: stage1, 1: stage2 }, locale,
+    getCurrentStageIndex: () => {
+      const s = hud && hud.getCurrentStage();
+      return s ? s.stageNum - 1 : 0;
+    },
     knockbackMult: () => {
       const s = hud && hud.getCurrentStage();
       return s && s.boss ? s.boss.knockbackMult : 1;
     } });
-  // Scene state machine (title/intro/climb/boss/talk/endings). Only stage 1
-  // has dialogue data so far; later stages skip VICTORY_TALK to the shop.
-  initSteamFlow({ locale, flowText, dialogueStages: [0],
+  // Scene state machine (title/intro/climb/boss/talk/endings). Stages with
+  // dialogue data come from the dialogue registry; the rest skip
+  // VICTORY_TALK to the shop.
+  initSteamFlow({ locale, flowText,
+    dialogueStages: dialogue ? dialogue.dialogueStages : [0],
     dev: params.get('dev') === '1' });
 </script>
 </body>

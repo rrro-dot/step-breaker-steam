@@ -2795,9 +2795,10 @@ function syncViewport() {
   const prevIsPC = VIEW.isPC;
   const winW = (typeof window !== 'undefined' && window.innerWidth) || 360;
   const winH = (typeof window !== 'undefined' && window.innerHeight) || 800;
-  const mode = (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) ? 'mobile' : detectViewportMode(winW, winH, _viewportModeInit ? VIEW.mode : null); // STEAM PROTOTYPE PATCH (1 line): force portrait logical field inside centered wings
+  const isSteamShell = typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__;
+  const mode = isSteamShell ? 'steam' : detectViewportMode(winW, winH, _viewportModeInit ? VIEW.mode : null); // ART_RULES Layer 2 v1: 가로 640×360 고정
   _viewportModeInit = true;
-  const isPC = mode === 'pc';
+  const isPC = mode === 'pc' || mode === 'steam';
 
   try {
     if (document.body && document.body.classList) {
@@ -2813,7 +2814,21 @@ function syncViewport() {
   }
 
   let res;
-  if (isPC) {
+  if (mode === 'steam') {
+    // 스테이지(레터박스 영역) 실측 기준으로 정수 배율 계산, 캐비닛을 그 크기로 고정
+    let availW = winW, availH = winH;
+    try {
+      const stageEl = document.getElementById('stage');
+      const r = stageEl && stageEl.getBoundingClientRect ? stageEl.getBoundingClientRect() : null;
+      if (r && r.width > 10 && r.height > 10) { availW = r.width; availH = r.height; }
+    } catch (e) {}
+    res = resizeLogicalCanvas(availW, availH, 0, 0, 'steam');
+    if (cabinetEl && cabinetEl.style) {
+      cabinetEl.style.width = `${res.cssW}px`;
+      cabinetEl.style.height = `${res.cssH}px`;
+      cabinetEl.style.margin = 'auto';
+    }
+  } else if (isPC) {
     // 가로 화면(innerWidth > innerHeight): 480×360 (4:3) 정수 배율 우선 중앙 정렬
     res = resizeLogicalCanvas(winW, winH, 0, 0, 'pc');
     if (cabinetEl && cabinetEl.style) {
