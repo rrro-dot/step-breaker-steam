@@ -185,6 +185,16 @@ function startBossStage(bossType, loopOverride = null, options = null) {
   // mechanics (mash / parry / kickback) already cover the base rules.
   boss.actionTier = (options && Number.isFinite(options.actionTier))
     ? options.actionTier : 0;
+  // Cumulative action-tier layer (story 3·6·9 only; tier 0 = endless
+  // pattern fights unchanged): 1 RUSH mash -> Space finisher,
+  // 2 + red eye-glow timing parry (Space), 3 + rhythm beat bonus and
+  // king barrage orbs deflected with the matching direction.
+  boss.tier = boss.actionTier > 0 ? {
+    hits: 0, finisherReady: false, applying: false,
+    eyeTimer: 2.4, eyeWindow: 0,
+    beatTimer: 0, lastDir: 0, beatStreak: 0,
+    barrageTimer: 1.3, orbs: [],
+  } : null;
   if (isToad) {
     boss.name = bossLoop >= 1 ? `욕심쟁이 금두꺼비 [${bossLoop + 1}바퀴]` : '금두꺼비 GOLD TOAD';
     boss.introSub = bossLoop >= 1
@@ -220,6 +230,9 @@ function startBossStage(bossType, loopOverride = null, options = null) {
   if (options && Number.isFinite(options.timeLimitSec) && options.timeLimitSec > 0) {
     boss.maxTime = options.timeLimitSec;
   }
+  if (boss.actionTier === 1) boss.introSub = 'RUSH! ◀▶ 연타 → Space 피니셔!';
+  else if (boss.actionTier === 2) boss.introSub = 'PARRY! 연타+Space · 안광 번쩍일 때 Space 쳐내기!';
+  else if (boss.actionTier === 3) boss.introSub = 'RHYTHM! 박자 연타 · 안광 Space · 탄막 방향 쳐내기!';
   boss.hp = boss.maxHp;
   broadcastBossHp();
   boss.timeLeft = boss.maxTime;
@@ -231,6 +244,12 @@ function startBossStage(bossType, loopOverride = null, options = null) {
   boss.phase = 'PARRY'; boss.attackDir = Math.random() < 0.5 ? -1 : 1;
   boss.telegraphTimer = 0; boss.telegraphMax = SANGUN_CFG.telegraphDur; boss.attackPauseTimer = 0.5;
   boss.parryCount = 0; boss.groggyTimer = 0; boss.strikeTempo = 'normal'; boss.loop2VariantUsed = false; boss.parryFlashTimer = 0;
+  // Tier 1 RUSH is the learning fight: pure alternating mash + Space
+  // finisher, so the parry-gated pattern starts (and stays) groggy.
+  // Tier 2 adds the parry layer back on top of the same grammar.
+  if (boss.actionTier === 1 && bossType === 'slime_king') {
+    boss.phase = 'GROGGY'; boss.groggyTimer = 999; boss.parryCount = 3;
+  }
   boss.bombs = [];
   // 2바퀴(800F+) 이무기는 전투 시작부터 분노 상태로 돌입
   boss.enraged = isBomb && bossLoop >= 1;
@@ -413,6 +432,10 @@ function getBossPose() {
 }
 
 function dealBossDamage(dmg, dx, label, col) {
+  if (boss.tier && !boss.tier.applying && dmg > 0) {
+    boss.tier.hits += 1;
+    if (boss.tier.hits >= 8) boss.tier.finisherReady = true;
+  }
   boss.hp = Math.max(0, boss.hp - dmg);
   boss.whiteFlash = 3; boss.hurtShake = 6; boss.hitCount++;
   bossMotionHit(dx, dmg / 1.5);
@@ -582,9 +605,64 @@ function triggerBombLordMiss(sourceBomb, missX) {
   PixelFX.text(missX, L.zoneY - 22, `MISS! -${BOMB_LORD_CFG.missTimePenalty.toFixed(1)}s`, PAL.redMid, true);
 }
 
+// Space in a story action fight: eye-glow parry first (tier 2+),
+// otherwise the charged finisher (tier 1+). Early Space is a whiff.
+function handleBossSpace() {
+  if (S.state !== 'BOSS_FIGHT' || !boss.tier || boss.hp <= 0) return false;
+  const t = boss.tier;
+  const L = getBossLayout();
+  if (boss.actionTier >= 2 && t.eyeWindow > 0) {
+    t.eyeWindow = 0; t.eyeTimer = 3.4;
+    S.hitStopTimer = 0.07; S.cam.shake = 6; SFX.parry();
+    flashBorder(PAL.goldBright, 0.22);
+    PixelFX.parryFlash(W / 2, L.bossY + 6, S.player.dir || 1);
+    boss.timeLeft = Math.min(boss.maxTime, boss.timeLeft + 0.5);
+    t.applying = true;
+    dealBossDamage(3.0, S.player.dir || 1, '⚡ EYE PARRY!', PAL.goldBright);
+    t.applying = false;
+    return true;
+  }
+  if (t.finisherReady) {
+    t.finisherReady = false; t.hits = 0;
+    S.hitStopTimer = 0.09; S.cam.shake = 8; SFX.thunder();
+    flashBorder(PAL.blueBright, 0.25);
+    t.applying = true;
+    dealBossDamage(4.0, S.player.dir || 1, '💥 FINISH!', PAL.blueBright);
+    t.applying = false;
+    return true;
+  }
+  PixelFX.text(W / 2, L.heroY - 54, `Space 충전 ${Math.min(8, t.hits)}/8`, PAL.stoneLight, true);
+  return false;
+}
+
 function handleBossInput(dx) {
   if (S.state !== 'BOSS_FIGHT' || boss.stunTimer > 0) return;
   const L = getBossLayout();
+  if (boss.tier && boss.actionTier >= 3) {
+    // King barrage: direction toward a low orb deflects it back.
+    const oi = boss.tier.orbs.findIndex((o) => o.lane === dx && o.y > L.heroY - 72);
+    if (oi >= 0) {
+      boss.tier.orbs.splice(oi, 1);
+      S.player.dir = dx; S.player.animState = 'KICK'; S.player.animTimer = 6;
+      SFX.parry(); flashBorder(PAL.goldBright, 0.18);
+      boss.tier.applying = true;
+      dealBossDamage(1.5, dx, '탄막 쳐내기!', PAL.goldBright);
+      boss.tier.applying = false;
+      return;
+    }
+    // Rhythm: alternating input on the 132BPM beat refunds time.
+    const beat = 60 / 132;
+    const phase = boss.tier.beatTimer % beat;
+    if (boss.tier.lastDir !== 0 && boss.tier.lastDir !== dx
+        && (phase < 0.13 || phase > beat - 0.13)) {
+      boss.tier.beatStreak += 1;
+      boss.timeLeft = Math.min(boss.maxTime, boss.timeLeft + 0.25);
+      if (boss.tier.beatStreak % 4 === 0) {
+        PixelFX.text(W / 2, L.heroY - 60, `🎵 RHYTHM x${boss.tier.beatStreak}`, PAL.cyanMid, true);
+      }
+    }
+    boss.tier.lastDir = dx;
+  }
   const steelMult = 1 + S.builds.steelBoots * 0.5;
   const feverMult = S.feverTimer > 0 ? 2.0 : 1.0;
 
@@ -759,6 +837,43 @@ function updateBossFight(dt) {
   if (boss.lightningBoltTimer > 0) boss.lightningBoltTimer--;
   if (boss.parryFlashTimer > 0) boss.parryFlashTimer--;
   if (S.feverTimer > 0) S.feverTimer = Math.max(0, S.feverTimer - dt);
+  if (boss.tier && boss.hp > 0) {
+    const t = boss.tier;
+    t.beatTimer += dt;
+    if (boss.actionTier >= 2) {
+      if (t.eyeWindow > 0) {
+        t.eyeWindow -= dt;
+        if (t.eyeWindow <= 0) {
+          t.eyeTimer = 3.4;
+          boss.timeLeft = Math.max(0, boss.timeLeft - 1.0);
+          S.cam.shake = 8; SFX.hit(); flashBorder(PAL.redMid, 0.28);
+          PixelFX.text(W / 2, L.heroY - 54, '안광 피격! -1.0s', PAL.redMid, true);
+        }
+      } else {
+        t.eyeTimer -= dt;
+        if (t.eyeTimer <= 0) { t.eyeWindow = 0.55; SFX.bossStepWarn(1); }
+      }
+    }
+    if (boss.actionTier >= 3) {
+      t.barrageTimer -= dt;
+      if (t.barrageTimer <= 0) {
+        t.barrageTimer = 1.4;
+        const lane = Math.random() < 0.5 ? -1 : 1;
+        t.orbs.push({ lane, x: W / 2 + lane * 72, y: L.bossY + 30, vy: 150 });
+      }
+      for (let i = t.orbs.length - 1; i >= 0; i--) {
+        const o = t.orbs[i];
+        o.y += o.vy * dt;
+        if (o.y >= L.heroY - 16) {
+          t.orbs.splice(i, 1);
+          boss.timeLeft = Math.max(0, boss.timeLeft - 1.2);
+          S.player.hitFlash = 8; S.cam.shake = 7; SFX.hit();
+          flashBorder(PAL.redMid, 0.25);
+          PixelFX.text(W / 2, L.heroY - 54, '탄막 피격! -1.2s', PAL.redMid, true);
+        }
+      }
+    }
+  }
 
   if (boss.type === 'gold_toad') {
     if (boss.toadHurt > 0) boss.toadHurt = Math.max(0, boss.toadHurt - dt);
@@ -1679,6 +1794,29 @@ function renderBossArena() {
   LightningDashFX.draw(ox, oy);
   BulletImpactFX.drawScreen(ox, oy);
 
+  // Action-tier cues: eye-glow parry window, finisher charge, barrage.
+  if (boss.tier) {
+    const t = boss.tier;
+    for (const o of t.orbs) {
+      const bx2 = Math.round(o.x + ox), by2 = Math.round(o.y + oy);
+      rect(bx2 - 2, by2 - 16, 4, 10, PAL.trapMid);
+      rect(bx2 - 7, by2 - 7, 14, 14, PAL.redMid);
+      rect(bx2 - 3, by2 - 3, 6, 6, PAL.goldHi);
+    }
+    if (boss.actionTier >= 2 && t.eyeWindow > 0) {
+      const blink = S.tickCount % 4 < 2;
+      rect(bx - 26, by - 58, 16, 10, blink ? PAL.redBright : PAL.flash);
+      rect(bx + 10, by - 58, 16, 10, blink ? PAL.redBright : PAL.flash);
+      ctx.font = "bold 13px 'SBEmoji12', 'DazelDS15', monospace";
+      ctx.textAlign = 'center'; ctx.fillStyle = PAL.redBright;
+      ctx.fillText('👀 안광! Space 쳐내기!', W / 2, L.bannerY + 16);
+    } else if (t.finisherReady) {
+      ctx.font = "bold 13px 'SBEmoji12', 'DazelDS15', monospace";
+      ctx.textAlign = 'center';
+      ctx.fillStyle = S.tickCount % 6 < 3 ? PAL.blueBright : PAL.flash;
+      ctx.fillText('⚡ SPACE FINISH!', W / 2, L.bannerY + 16);
+    }
+  }
   // Boss HUD (Safe Area 상단 여백 + PC 480×360 컴팩트 바 대응)
   const ht = L.hudTop;
   const pc = L.isPC;
@@ -1914,6 +2052,7 @@ export {
   finishBossStage,
   getBossLayout,
   handleBossInput,
+  handleBossSpace,
   renderBossArena,
   shouldShowWaitingMiniBoss,
   startBossStage,

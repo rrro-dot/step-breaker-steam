@@ -9,7 +9,7 @@
 // Wrong answer / fight defeat -> BAD_END -> retry the same X-2 from
 // 0F (not the chapter start, no dialogue direct-jump, no slam).
 // X-1 clear: hard stop, silhouette released, taunt/tauntHint cut-in
-// (PRELUDE_CLEAR) -> Space/Enter/Click -> X-2 0F directly (no slam).
+// (X1_CLEAR_POPUP) -> Space/Enter/Click -> X-2 0F directly (no slam).
 // Chapter Select always starts at X-1.
 // Helltaker-style direct loop: no reward-shop detour in story mode.
 // Chapters whose dialogue is unwritten use placeholder dialogue data.
@@ -73,11 +73,11 @@ const STRINGS = {
     lockedChapter: 'LOCKED', chapter: (n) => `CHAPTER ${n}` },
 };
 
-// 13 states + PRELUDE_CLEAR/NEXT_CHAPTER substates for the X-1/X-2 split.
+// The 13 states + X1_CLEAR_POPUP substate for the X-1/X-2 split.
 export const FLOW_STATES = ['INTRO_MOVIE', 'TITLE', 'MAIN_MENU', 'PROLOGUE',
   'CHAPTER_INTRO', 'STAGE_CLIMB', 'BOSS_REACHED', 'DIALOGUE', 'BOSS_FIGHT',
   'BAD_END', 'ALLY_JOIN', 'EPILOGUE', 'CREDITS',
-  'PRELUDE_CLEAR', 'NEXT_CHAPTER'];
+  'X1_CLEAR_POPUP'];
 // Keep X-1/X-2 split; flip to merge into one climb per chapter later.
 export const SPLIT_CHAPTER_STAGES = true;
 
@@ -131,6 +131,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   let pendingBadEnd = null; // {stageIndex} until the fall finishes
   let badEndStage = null; // X-2 index remembered for BAD_END retry after recording
   let preludeClearAt = 0; // cut-in input guard timestamp
+  let bossReachedAt = 0; // BOSS_REACHED confirm-input guard timestamp
   let pendingNextStage = null; // prelude cleared: stage index to start next
   let engineDying = false;
   let engineGameOver = false;
@@ -280,10 +281,11 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     setState('MAIN_MENU');
     const menu = el('div', 'flow-menu');
     menu.append(
-      menuButton(S.newGame, () => { showPrologue(); }),
+      menuButton(S.newGame, () => { resetRunState(); showPrologue(); }),
       menuButton(S.continueGame, () => {
-        const sv = save();
-        startStage(Math.min(Math.max(sv.highestClearedStage, (sv.maxReachedChapter - 1) * 2), STAGES.length - 1));
+        // CONTINUE always re-enters the last reached chapter at X-1.
+        const ch = Math.max(1, Math.min(9, save().maxReachedChapter || 1));
+        startStage((ch - 1) * 2);
       }, { disabled: !hasProgress(), lock: hasProgress() ? '' : S.locked }),
       menuButton(S.chapterSelect, showChapterSelect),
       menuButton(S.options, showOptions),
@@ -384,6 +386,14 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
   }
 
   // ---- run control -------------------------------------------------------
+  // NEW GAME resets only current-run state (floor/combo/abilities/temp
+  // flags live in the engine and reset on the stage-0 start); permanent
+  // maxReachedChapter / clearedChapters / metaUnlocks are preserved.
+  function resetRunState() {
+    pendingBadEnd = null; badEndStage = null; pendingNextStage = null;
+    engineDying = false; engineGameOver = false;
+    floor = 0; stageIndex = 0; lastStartedStage = -1;
+  }
   function startStory() {
     const sv = save();
     const fresh = sv.highestClearedStage === 0
@@ -412,11 +422,10 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       });
     }
     setState(isChapterStart ? 'CHAPTER_INTRO' : 'STAGE_CLIMB');
-    const isRetry = lastStartedStage === stageIndex;
     lastStartedStage = stageIndex;
     // STAGE n START! slam is X-1 (chapter start) only; X-2 entry
     // (prelude-clear advance, BAD_END retry, continue) has no banner.
-    const introMs = isChapterStart ? (isRetry ? 600 : 1300) : 0;
+    const introMs = isChapterStart ? 1300 : 0; // slam 1.2~1.5s on every X-1 entry
     if (isChapterStart) {
       showScene('stage', `CHAPTER ${sd.chapter}`,
         `STAGE ${sd.chapter} START!`, `GOAL : ${sd.targetFloors}F`, introMs);
@@ -428,12 +437,15 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     setTimeout(() => {
       if (state === 'CHAPTER_INTRO' && stageIndex === introStage && mode === 'story') {
         setState('STAGE_CLIMB');
+        // Release the engine input hold set for the slam duration.
+        window.dispatchEvent(new CustomEvent('steam:climb-begin',
+          { detail: { stageIndex: introStage } }));
       }
     }, introMs);
     if (stageData(stageIndex).id === '1-2') grantUnlock('lightning_dash');
-    // Quiz boss stage: keep the answer-character hint in the right-wing
-    // taunt bubble for the whole climb (placeholder slot from stages.json).
-    if (sd.bossType === 'quiz' && sd.tauntHint) {
+    // Every X-2 stage keeps its one-line tauntHint in the right-wing
+    // bubble for the whole climb (placeholder slot from stages.json).
+    if (sd.type === 'boss' && sd.tauntHint) {
       taunt.textContent = pick(sd.tauntHint);
       taunt.classList.add('open');
     }
@@ -514,11 +526,11 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     preludeClearAt = Date.now();
     recordClear(i);
     pendingNextStage = i + 1;
-    setState('PRELUDE_CLEAR');
+    setState('X1_CLEAR_POPUP');
     pauseGame(true);
     const line = stageData(i).taunt;
     const nextSd = stageData(i + 1);
-    const hint = nextSd && nextSd.bossType === 'quiz' ? pick(nextSd.tauntHint) : '';
+    const hint = nextSd ? pick(nextSd.tauntHint) : '';
     // Central large boss popup + taunt/tauntHint: held until the player
     // presses Space/Enter or clicks — never auto-skips to X-2.
     taunt.classList.remove('open');
@@ -527,14 +539,14 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
       `${S.chapter(nextSd.chapter)} · ${pick(nextSd.boss.role)}`;
     reveal.querySelector('.reveal-taunt').textContent =
       [line ? pick(line) : '', hint].filter(Boolean).join(' ');
-    reveal.querySelector('.reveal-prompt').textContent = 'Space / Click ▶';
+    reveal.querySelector('.reveal-prompt').textContent = 'Space / Enter / Click ▶';
     reveal.classList.add('prelude-popup', 'open');
     nextBtn.textContent = S.preludeNext(stageData(i + 1).id);
     nextBtn.classList.add('open');
     updateDirectBtn();
   }
   // ALLY_JOIN: boss joins + chapter ability unlock cut-in. Waits for
-  // Space/Enter (NEXT_CHAPTER) — never auto-advances.
+  // Space/Enter (next stage) — never auto-advances.
   function showAllyJoin(i) {
     reveal.classList.remove('open');
     setState('ALLY_JOIN');
@@ -553,9 +565,8 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     if (pendingNextStage === null) return;
     // Ignore the input that was already in flight when X-1 cleared so
     // the taunt cut-in is actually seen before X-2 starts.
-    if (state === 'PRELUDE_CLEAR' && Date.now() - preludeClearAt < 350) return;
+    if (state === 'X1_CLEAR_POPUP' && Date.now() - preludeClearAt < 350) return;
     const next = pendingNextStage;
-    setState('NEXT_CHAPTER');
     if (next >= STAGES.length) { pendingNextStage = null; nextBtn.classList.remove('open'); showEpilogue(); }
     else startStage(next);
   }
@@ -563,11 +574,18 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     e.stopPropagation(); nextBtn.blur();
     advancePending();
   });
-  // PRELUDE_CLEAR cut-in: a click anywhere advances to X-2 0F
+  // X1_CLEAR_POPUP cut-in: a click anywhere advances to X-2 0F
   // (Space/Enter handled in the keydown path below).
   stage.addEventListener('click', () => {
-    if (state === 'PRELUDE_CLEAR') advancePending();
+    if (state === 'X1_CLEAR_POPUP') advancePending();
+    else if (state === 'BOSS_REACHED') confirmBossReached();
   });
+  function confirmBossReached() {
+    if (state !== 'BOSS_REACHED') return;
+    if (Date.now() - bossReachedAt < 350) return; // in-flight input guard
+    window.dispatchEvent(new CustomEvent('steam:open-dialogue',
+      { detail: { stageIndex } }));
+  }
   // Direction buttons during DYING/GAMEOVER/BAD_END must retry through
   // the shell (BAD_END -> X-2 0F), not leak into the engine's own
   // game-over restart (which resets to cumulative floor 0).
@@ -635,20 +653,16 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     stageIndex = e.detail.stageIndex;
     setState('BOSS_REACHED');
     const sd = stageData(stageIndex);
+    bossReachedAt = Date.now();
     taunt.classList.remove('open');
     reveal.querySelector('.reveal-name').textContent = pick(sd.boss.name);
     reveal.querySelector('.reveal-role').textContent =
       `${S.chapter(sd.chapter)} · ${pick(sd.boss.role)}`;
     reveal.querySelector('.reveal-taunt').textContent = '';
-    reveal.querySelector('.reveal-prompt').textContent = '';
-    reveal.classList.remove('prelude-popup');
-    reveal.classList.add('open');
-    const reachedStage = stageIndex;
-    setTimeout(() => {
-      if (state !== 'BOSS_REACHED' || stageIndex !== reachedStage) return;
-      window.dispatchEvent(new CustomEvent('steam:open-dialogue',
-        { detail: { stageIndex: reachedStage } }));
-    }, 900);
+    reveal.querySelector('.reveal-prompt').textContent = 'Space / Enter / Click ▶';
+    reveal.classList.add('prelude-popup', 'open');
+    // No auto-advance: DIALOGUE opens only on confirm input
+    // (Space/Enter/Click, handled in keydown / stage click below).
   });
   window.addEventListener('steam:boss-fight', () => {
     if (mode !== 'story') return;
@@ -687,7 +701,7 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     } else if (e.detail.correct) {
       recordClear(i);
       reveal.classList.remove('open');
-      showAllyJoin(i); // waits for Space/Enter → NEXT_CHAPTER
+      showAllyJoin(i); // waits for Space/Enter → next stage
     } else {
       reveal.classList.remove('open');
       pendingBadEnd = { stageIndex: i };
@@ -752,9 +766,14 @@ export function initSteamFlow({ locale = 'ko', flowText = {}, dialogueStages = [
     if (state === 'CREDITS' && (e.key === ' ' || e.key === 'Escape' || e.key === 'Enter')) {
       e.preventDefault(); showMainMenu(); return;
     }
-    if (['ArrowLeft', 'ArrowRight', 'a', 'd', 'A', 'D'].includes(e.key)) {
-      hideScene('stage'); // first direction input cancels stage banner
-      if (state === 'CHAPTER_INTRO') setState('STAGE_CLIMB');
+    if (state === 'CHAPTER_INTRO') {
+      // Slam holds 1.2~1.5s: climb input is blocked in the engine
+      // (steam:climb-begin releases it); keys here do not skip it.
+      if (e.key !== 'Escape') { e.preventDefault(); e.stopPropagation(); return; }
+    }
+    if (state === 'BOSS_REACHED' && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault(); e.stopPropagation();
+      confirmBossReached(); return;
     }
     if (scene.classList.contains('warning')
         && (e.key === ' ' || e.key === 'Enter')) {

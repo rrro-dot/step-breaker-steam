@@ -128,15 +128,20 @@ export const STAGES_DATA = {
       "lightningUnlocked": false,
       "stageNum": 1,
       "subStage": 1,
-      "targetFloors": 30,
+      "targetFloors": 50,
       "taunt": {
+        "en": "Your Highness?! No running on the stairs! And your milk?!",
+        "ko": "도련님?! 계단에서 뛰시면 안 돼요! 우유는요, 우유!",
+        "zh-CN": "殿下？！不能在楼梯上跑！牛奶呢，牛奶！"
+      },
+      "tauntHint": {
         "en": "Your Highness?! No running on the stairs! And your milk?!",
         "ko": "도련님?! 계단에서 뛰시면 안 돼요! 우유는요, 우유!",
         "zh-CN": "殿下？！不能在楼梯上跑！牛奶呢，牛奶！"
       },
       "themeZone": "zone1_hall",
       "tutorial": {
-        "fixedUntil": 9,
+        "fixedUntil": 15,
         "rhythmFrom": 22
       },
       "type": "prelude",
@@ -203,7 +208,7 @@ export const STAGES_DATA = {
       "lightningUnlocked": true,
       "stageNum": 1,
       "subStage": 2,
-      "targetFloors": 40,
+      "targetFloors": 70,
       "tauntHint": {
         "en": "[PLACEHOLDER] Quiz hint — to be written in Gemini",
         "ko": "[플레이스홀더] 퀴즈 힌트 — Gemini 작성 예정",
@@ -270,6 +275,11 @@ export const STAGES_DATA = {
       "subStage": 1,
       "targetFloors": 55,
       "taunt": {
+        "en": "Kid! Sit. In my hall, you eat before you climb.",
+        "ko": "막내! 앉아. 내 연회장에서는 먹고 나서 올라가는 거다.",
+        "zh-CN": "小家伙！坐下。在我的宴会厅，先吃饭，再上楼。"
+      },
+      "tauntHint": {
         "en": "Kid! Sit. In my hall, you eat before you climb.",
         "ko": "막내! 앉아. 내 연회장에서는 먹고 나서 올라가는 거다.",
         "zh-CN": "小家伙！坐下。在我的宴会厅，先吃饭，再上楼。"
@@ -407,6 +417,11 @@ export const STAGES_DATA = {
         "ko": "[플레이스홀더] 실비아의 도발 대사 — Gemini 작성 예정",
         "zh-CN": "[占位] 希尔维亚的挑衅台词——待Gemini撰写"
       },
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Sylvia's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 실비아의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 希尔维亚的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone2_tower",
       "type": "prelude",
       "zoneName": {
@@ -471,6 +486,11 @@ export const STAGES_DATA = {
       "stageNum": 3,
       "subStage": 2,
       "targetFloors": 80,
+      "tauntHint": {
+        "en": "(taunt placeholder)",
+        "ko": "(도발 플레이스홀더)",
+        "zh-CN": "(嘲讽占位)"
+      },
       "themeZone": "zone2_tower",
       "type": "boss",
       "zoneName": {
@@ -532,6 +552,11 @@ export const STAGES_DATA = {
       "subStage": 1,
       "targetFloors": 65,
       "taunt": {
+        "en": "[PLACEHOLDER] Nox's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 녹스의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 诺克斯的挑衅台词——待Gemini撰写"
+      },
+      "tauntHint": {
         "en": "[PLACEHOLDER] Nox's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 녹스의 도발 대사 — Gemini 작성 예정",
         "zh-CN": "[占位] 诺克斯的挑衅台词——待Gemini撰写"
@@ -669,6 +694,11 @@ export const STAGES_DATA = {
         "ko": "[플레이스홀더] 카밀라의 도발 대사 — Gemini 작성 예정",
         "zh-CN": "[占位] 卡米拉的挑衅台词——待Gemini撰写"
       },
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Camilla's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 카밀라의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 卡米拉的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone3_sanctum",
       "type": "prelude",
       "zoneName": {
@@ -802,6 +832,11 @@ export const STAGES_DATA = {
         "ko": "[플레이스홀더] 설화의 도발 대사 — Gemini 작성 예정",
         "zh-CN": "[占位] 雪华的挑衅台词——待Gemini撰写"
       },
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Seolhwa's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 설화의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 雪华的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone3_sanctum",
       "type": "prelude",
       "zoneName": {
@@ -865,6 +900,11 @@ export const STAGES_DATA = {
       "stageNum": 6,
       "subStage": 2,
       "targetFloors": 95,
+      "tauntHint": {
+        "en": "(taunt placeholder)",
+        "ko": "(도발 플레이스홀더)",
+        "zh-CN": "(嘲讽占位)"
+      },
       "themeZone": "zone3_sanctum",
       "type": "boss",
       "zoneName": {
@@ -926,6 +966,11 @@ export const STAGES_DATA = {
       "subStage": 1,
       "targetFloors": 75,
       "taunt": {
+        "en": "[PLACEHOLDER] Valkyria's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 발키리아의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 瓦尔基里娅的挑衅台词——待Gemini撰写"
+      },
+      "tauntHint": {
         "en": "[PLACEHOLDER] Valkyria's taunt — to be written in Gemini",
         "ko": "[플레이스홀더] 발키리아의 도발 대사 — Gemini 작성 예정",
         "zh-CN": "[占位] 瓦尔基里娅的挑衅台词——待Gemini撰写"
@@ -1063,6 +1108,11 @@ export const STAGES_DATA = {
         "ko": "[플레이스홀더] 세라피나의 도발 대사 — Gemini 작성 예정",
         "zh-CN": "[占位] 塞拉菲娜的挑衅台词——待Gemini撰写"
       },
+      "tauntHint": {
+        "en": "[PLACEHOLDER] Seraphina's taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 세라피나의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 塞拉菲娜的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone4_throne",
       "type": "prelude",
       "zoneName": {
@@ -1195,6 +1245,11 @@ export const STAGES_DATA = {
         "ko": "[플레이스홀더] 폐하 (아버지)의 도발 대사 — Gemini 작성 예정",
         "zh-CN": "[占位] 陛下（父王）的挑衅台词——待Gemini撰写"
       },
+      "tauntHint": {
+        "en": "[PLACEHOLDER] The King (Father)'s taunt — to be written in Gemini",
+        "ko": "[플레이스홀더] 폐하 (아버지)의 도발 대사 — Gemini 작성 예정",
+        "zh-CN": "[占位] 陛下（父王）的挑衅台词——待Gemini撰写"
+      },
       "themeZone": "zone4_throne",
       "type": "prelude",
       "zoneName": {
@@ -1258,6 +1313,11 @@ export const STAGES_DATA = {
       "stageNum": 9,
       "subStage": 2,
       "targetFloors": 110,
+      "tauntHint": {
+        "en": "(taunt placeholder)",
+        "ko": "(도발 플레이스홀더)",
+        "zh-CN": "(嘲讽占位)"
+      },
       "themeZone": "zone4_throne",
       "type": "boss",
       "zoneName": {
@@ -1279,7 +1339,7 @@ export const META_UNLOCKS = STAGES_DATA.metaUnlocks || [];
 export const STAGE_TARGETS = STAGES.map((s) => s.targetFloors);
 
 // Cumulative target floor per stage:
-// [30, 70, 125, 200, 260, 340, 405, 490, 560, 650, 722, 817, 892, 992, 1070, 1175, 1255, 1365]
+// [50, 120, 175, 250, 310, 390, 455, 540, 610, 700, 772, 867, 942, 1042, 1120, 1225, 1305, 1415]
 export const BOSS_FLOORS = STAGES.reduce((acc, s) => {
   acc.push((acc[acc.length - 1] || 0) + s.targetFloors);
   return acc;

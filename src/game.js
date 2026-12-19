@@ -43,7 +43,7 @@ import {
 import { SFX, ensureAudio, toggleMute } from './audio.js';
 import { Lighting, bakeSheetFrame, drawLitSprite } from './lighting.js';
 import { BulletImpactFX, LightningDashFX, ParryFX, PixelFX, drawBackground, drawBannerAndBorder, drawRaymanHero, drawStair, drawStairEnemies } from './pixelfx.js';
-import { boss, drawWaitingMiniBoss, exitBossToStairs, getBossLayout, handleBossInput, renderBossArena, shouldShowWaitingMiniBoss, startBossStage, updateBossFight } from './boss.js';
+import { boss, drawWaitingMiniBoss, exitBossToStairs, getBossLayout, handleBossInput, handleBossSpace, renderBossArena, shouldShowWaitingMiniBoss, startBossStage, updateBossFight } from './boss.js';
 import { computeCardUILayout, hitTestCardUI, renderCardUI, syncCardUILayout, updateCardUI } from './cards.js';
 import { HOP_PRESETS, createHopController } from './hop.js';
 
@@ -162,6 +162,7 @@ function steamStoryActive() {
 // A안: story stages fully reset run state and never expose temporary
 // builds/shop/gold; balance.js reads this flag to null trait/gold gains.
 function steamSyncStoryFlag() { S.steamStory = steamStoryActive(); }
+steamSyncStoryFlag(); // correct from boot: no best-flag flash behind menus
 function steamStageStartFloor(idx) {
   if (!STEAM_STAGE_TARGETS) return 0;
   return STEAM_STAGE_TARGETS.slice(0, Math.max(0, idx)).reduce((a, n) => a + n, 0);
@@ -384,17 +385,35 @@ function steamSkinKey() {
   const p = steamParamsForFloor(S.floor || 0);
   return (p && p.skinKey) || 'default';
 }
-// Final-stage barrage: flag + stub only (projectile pattern TBD).
+// Final-stage king barrage (9-2 climb): orbs rain on stair lanes;
+// standing in the impact lane when one lands costs time gauge.
 let steamBarrageTimer = 0;
 function spawnFinalBarrage() {
-  S.steamBarrageCount = (S.steamBarrageCount || 0) + 1; // stub: no projectiles yet
+  S.steamBarrageCount = (S.steamBarrageCount || 0) + 1;
+  if (!Array.isArray(S.steamBarrageOrbs)) S.steamBarrageOrbs = [];
+  const lane = [-STEP_X, 0, STEP_X][Math.floor(Math.random() * 3)];
+  S.steamBarrageOrbs.push({ x: S.player.x + lane, y: S.player.y - 190, vy: 150 });
 }
 function steamUpdateBarrage(dt) {
   const p = steamParamsForFloor(S.floor || 0);
-  if (!p || !p.gimmicks || !p.gimmicks.barrageMode || S.state !== 'PLAYING') {
-    steamBarrageTimer = 0;
-    return;
+  const active = p && p.gimmicks && p.gimmicks.barrageMode
+    && S.state === 'PLAYING' && S.hasStartedClimbing && !S.steamHardStop;
+  if (Array.isArray(S.steamBarrageOrbs) && S.steamBarrageOrbs.length) {
+    for (let i = S.steamBarrageOrbs.length - 1; i >= 0; i--) {
+      const o = S.steamBarrageOrbs[i];
+      o.y += o.vy * dt;
+      if (o.y >= S.player.y - 18) {
+        if (Math.abs(o.x - S.player.x) < 22 && S.feverTimer <= 0) {
+          S.timeGauge = Math.max(1, S.timeGauge - 8);
+          S.player.hitFlash = 8; S.cam.shake = Math.max(S.cam.shake, 5);
+          PixelFX.text(S.player.x, S.player.y - 46, '💥 탄막 피격! -8%', PAL.trapMid, true);
+          SFX.crack();
+        }
+        S.steamBarrageOrbs.splice(i, 1);
+      }
+    }
   }
+  if (!active) { steamBarrageTimer = 0; return; }
   steamBarrageTimer += dt;
   const interval = Number(p.gimmicks.barrageIntervalSec) || 1.6;
   if (steamBarrageTimer >= interval) {
@@ -799,7 +818,8 @@ function createStair(idx) {
     };
   }
 
-  const isShopFloor = idx >= SHOP_FIRST && (idx - SHOP_FIRST) % SHOP_INTERVAL === 0;
+  const isShopFloor = !steamStoryActive()
+    && idx >= SHOP_FIRST && (idx - SHOP_FIRST) % SHOP_INTERVAL === 0;
   if (isShopFloor) S.stairChunk = null;
 
   // STEAM PATCH (neutral data): scripted opening stages. Stage params may
@@ -971,8 +991,9 @@ function createStair(idx) {
       // STEAM PATCH: difficulty.enemy2HitRate / enemy1HitRate split.
       const p2 = steamDiff.enemy2HitRate || 0;
       const p1 = steamDiff.enemy1HitRate || 0;
-      if (er < p2) enemy = makeEnemy('goblin', 2);
-      else if (er < p2 + p1) enemy = makeEnemy(Math.random() < 0.5 ? 'slime' : 'crate', 1);
+      // rate === 0 never enters its spawn branch (data guarantee).
+      if (p2 > 0 && er < p2) enemy = makeEnemy('goblin', 2);
+      else if (p1 > 0 && er < p2 + p1) enemy = makeEnemy(Math.random() < 0.5 ? 'slime' : 'crate', 1);
     } else if (er < 0.09) enemy = makeEnemy('goblin', 2);
     else if (er < 0.18) enemy = makeEnemy('slime', 1);
     else if (er < 0.25) enemy = makeEnemy('crate', 1);
@@ -988,7 +1009,7 @@ function createStair(idx) {
     const p2 = steamDiff.enemy2HitRate || 0;
     const crackedP = Math.min(0.6,
       (steamDiff.crackedRate || 0) / Math.max(0.35, 1 - (p1 + p2)));
-    if (type === 'normal' && !enemy && steamLocal >= 6
+    if ((steamDiff.crackedRate || 0) > 0 && type === 'normal' && !enemy && steamLocal >= 6
         && prev.type !== 'fork' && !twoConsecCracked
         && S.forkSafeFloors <= 0 && Math.random() < crackedP) {
       type = 'cracked';
@@ -999,10 +1020,11 @@ function createStair(idx) {
       // so in story it follows difficulty.crackedRate instead of the
       // fixed 12%: zero crackedRate means zero crumble. Gold is a
       // reward stair (recovery x1.3), so its 12% stays.
-      const crumbleP = (S.forkSafeFloors > 0 || steamLocal < 10) ? 0
+      const crumbleP = (S.forkSafeFloors > 0 || steamLocal < 10
+          || !((steamDiff.crackedRate || 0) > 0)) ? 0
         : Math.min(0.12, (steamDiff.crackedRate || 0) * 0.5);
-      if (r < crumbleP) type = 'crumble';
-      else if (r < crumbleP + 0.12) type = 'gold';
+      if (crumbleP > 0 && r < crumbleP) type = 'crumble';
+      // No gold stairs in story (A안: gold/shop/builds are endless-only).
     }
   } else {
     const isBossWarnFloor = (idx % BOSS_INTERVAL) === (BOSS_INTERVAL - BOSS_APPROACH_STEPS);
@@ -1110,6 +1132,7 @@ function startGame() {
   boss.engagedGateFloor = 0;
   S.autoMove.remaining = 0; S.lightningFlashFrames = 0; S.lightningBolt = { timer: 0, x: 0, y: 0, offsets: [] }; S.afterimages = [];
   S.borderFlash.timer = 0; S.banner.timer = 0; S.hitStopTimer = 0;
+  S.steamBarrageOrbs = []; S.steamBarrageCount = 0;
   PixelFX.clear();
   Lighting.clearFlashes();
 
@@ -1950,6 +1973,10 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     S.progressSegmentStart = startFloor;
     S.floor = startFloor;
     S.hasStartedClimbing = false; // gauge frozen until first input
+    // CHAPTER_INTRO slam (X-1 only) holds climb input until the shell
+    // dispatches steam:climb-begin; X-2 entries climb immediately.
+    const sp = STEAM_STAGE_PARAMS && STEAM_STAGE_PARAMS[idx];
+    if (sp && sp.type === 'prelude') S.steamHardStop = true;
     ensureStairs();
     S.player.x = S.stairs[S.floor].x;
     S.player.y = S.stairs[S.floor].y;
@@ -1962,6 +1989,10 @@ if (typeof window !== 'undefined' && window.__STEAM_CENTERED_WINGS__) {
     steamLastBroadcastFloor = -1;
     steamBroadcastFloor();
     updatePanel();
+  });
+  window.addEventListener('steam:climb-begin', (e) => {
+    if (e.detail && e.detail.stageIndex === steamStageIdx
+        && S.floor < S.nextBossFloor) S.steamHardStop = false;
   });
   window.addEventListener('steam:boss-intro-skip', () => {
     if (S.state === 'BOSS_INTRO') boss.introTimer = Math.min(boss.introTimer, 0.01);
@@ -2764,6 +2795,16 @@ function render() {
   }
   // 3패스: 졸개 (1.5배 · 위 계단부터 아래로 = 화면 아래 졸개가 앞)
   drawStairEnemies(S.stairs, minI, maxI, ox, oy, S.floor + 1);
+  // King barrage orbs (9-2): integer rects, palette colors, no alpha.
+  if (Array.isArray(S.steamBarrageOrbs)) {
+    for (const o of S.steamBarrageOrbs) {
+      const bx = Math.round(ox + o.x), by = Math.round(oy + o.y);
+      rect(bx - 2, by - 16, 4, 10, PAL.trapMid);
+      rect(bx - 6, by - 6, 12, 12, PAL.redMid);
+      rect(bx - 3, by - 3, 6, 6, PAL.goldHi);
+      rect(bx - 1, by - 1, 2, 2, PAL.white);
+    }
+  }
   S.afterimages.forEach((img) => {
     const ax = ox + img.x, ay = oy + img.y;
     const col = img.life > 5 ? PAL.blueBright : PAL.goldMid;
@@ -2880,9 +2921,12 @@ function render() {
   // Top strip: STAGE + number only in the steam shell (stage-local
   // floor); mobile keeps cumulative floor + combo badge.
   ctx.font = isPC ? "17px 'SBEmoji12', 'DazelDS15', monospace" : "19px 'SBEmoji12', 'DazelDS15', monospace";
+  const inBossHud = S.state === 'BOSS_INTRO' || S.state === 'BOSS_FIGHT'
+    || S.state === 'BOSS_OUTRO';
+  const hudStageIdx = inBossHud ? Math.max(0, steamStageIdx - 1) : steamStageIdx;
   const floorTxt = steamShell
     ? (steamStoryActive() && STEAM_STAGE_PARAMS
-      ? `STAGE ${Math.floor(steamStageIdx / 2) + 1}-${(steamStageIdx % 2) + 1} · ${Math.max(0, S.floor - S.progressSegmentStart)}F`
+      ? `STAGE ${Math.floor(hudStageIdx / 2) + 1}-${(hudStageIdx % 2) + 1} · ${inBossHud ? (STEAM_STAGE_TARGETS[hudStageIdx] || 0) : Math.max(0, S.floor - S.progressSegmentStart)} / ${STEAM_STAGE_TARGETS[hudStageIdx] || 0}F`
       : `STAGE ∞ · ${S.floor}F`)
     : `${S.floor}F`;
   hudText(floorTxt, W / 2, steamShell ? PAL.goldHi : PAL.white, 'center');
@@ -3169,6 +3213,11 @@ window.addEventListener('keydown', (e) => {
     } else if (code === 'KeyR') {
       buyShopRefill();
     }
+    return;
+  }
+  if (S.state === 'BOSS_FIGHT' && code === 'Space') {
+    ensureAudio();
+    handleBossSpace();
     return;
   }
   if (S.state === 'PLAYING' && !S.steamHardStop && steamLightningUnlocked() && (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && S.lightningGauge >= LIGHTNING_CFG.chargeMax) {
