@@ -103,18 +103,44 @@ export function sanitizeSave(raw) {
   return base;
 }
 
-// Default adapter: localStorage (browser/dev). Swap `storage` for a file
-// adapter in the Electron shell; read/write stay synchronous here because
-// the flow layer reads progress while building menus.
-export function createSaveStore(storage) {
-  const store = storage || {
+// Default adapter: Electron file save via window.steamBridge when the
+// preload bridge is present, localStorage otherwise (browser/dev/demo).
+// Read/write stay synchronous here because the flow layer reads progress
+// while building menus; the bridge exposes sync IPC for this small JSON.
+// A bridge with no save file yet falls back to any localStorage save, so
+// progress made in the browser demo migrates into save.json on first write.
+export function createDefaultStorage(bridge, local) {
+  const ls = local || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const readLocal = () => {
+    try { return ls ? ls.getItem(SAVE_KEY) : null; } catch (e) { return null; }
+  };
+  const writeLocal = (text) => {
+    try { if (ls) ls.setItem(SAVE_KEY, text); } catch (e) { /* private mode */ }
+  };
+  if (!bridge || typeof bridge.readSaveSync !== 'function'
+      || typeof bridge.writeSaveSync !== 'function') {
+    return { read: readLocal, write: writeLocal };
+  }
+  return {
     read() {
-      try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; }
+      let fromFile = null;
+      try { fromFile = bridge.readSaveSync(); } catch (e) { fromFile = null; }
+      return (typeof fromFile === 'string' && fromFile) ? fromFile : readLocal();
     },
     write(text) {
-      try { localStorage.setItem(SAVE_KEY, text); } catch (e) { /* private mode */ }
+      let ok = false;
+      try { ok = bridge.writeSaveSync(text) === true; } catch (e) { ok = false; }
+      // Mirror to localStorage: harmless in Electron, and if the file
+      // write ever fails the progress still survives in the profile.
+      writeLocal(text);
+      return ok;
     },
   };
+}
+
+export function createSaveStore(storage) {
+  const bridge = typeof globalThis !== 'undefined' ? globalThis.steamBridge : null;
+  const store = storage || createDefaultStorage(bridge);
   let cache = null;
   function load() {
     if (cache) return cache;

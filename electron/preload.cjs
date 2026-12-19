@@ -6,6 +6,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('steamBridge', {
   readSave: () => ipcRenderer.invoke('save:read'),
   writeSave: (json) => ipcRenderer.invoke('save:write', json),
+  // Sync variants for src/steam/save.js, which reads progress while
+  // building menus. The payload is one small JSON string, written only
+  // on progress changes, so the brief block is acceptable.
+  readSaveSync: () => ipcRenderer.sendSync('save:read-sync'),
+  writeSaveSync: (json) => ipcRenderer.sendSync('save:write-sync', json),
   unlockAchievement: (achievementId) =>
     ipcRenderer.invoke('steam:unlock-achievement', achievementId),
 });

@@ -18,7 +18,12 @@ protocol.registerSchemesAsPrivileged([
 function registerAppProtocol() {
   protocol.handle('app', (request) => {
     const filePath = resolveAppPath(ROOT_DIR, request.url);
-    if (!filePath) return new Response('Not found', { status: 404 });
+    // Missing art placeholders are expected until assets land; answer a
+    // quiet 404 ourselves instead of letting net.fetch log a file error
+    // for every undelivered sprite/font on each launch.
+    if (!filePath || !fs.existsSync(filePath)) {
+      return new Response('Not found', { status: 404 });
+    }
     return net.fetch(pathToFileURL(filePath).toString());
   });
 }
@@ -39,6 +44,29 @@ ipcMain.handle('save:write', async (_event, json) => {
   await fs.promises.mkdir(path.dirname(saveFilePath()), { recursive: true });
   await fs.promises.writeFile(saveFilePath(), json, 'utf8');
   return true;
+});
+// Sync twins used by src/steam/save.js through the preload bridge.
+// Write goes to a temp file then renames, so a crash mid-write cannot
+// leave a truncated save.json behind.
+ipcMain.on('save:read-sync', (event) => {
+  try {
+    event.returnValue = fs.readFileSync(saveFilePath(), 'utf8');
+  } catch {
+    event.returnValue = null; // 첫 실행: 세이브 없음
+  }
+});
+ipcMain.on('save:write-sync', (event, json) => {
+  if (typeof json !== 'string') { event.returnValue = false; return; }
+  try {
+    const target = saveFilePath();
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const tmp = `${target}.tmp`;
+    fs.writeFileSync(tmp, json, 'utf8');
+    fs.renameSync(tmp, target);
+    event.returnValue = true;
+  } catch {
+    event.returnValue = false;
+  }
 });
 
 // --- Steam 브리지 스텁: 바인딩 확정 전까지 no-op ---
