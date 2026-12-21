@@ -36,7 +36,7 @@ export function drawHundredFloorProgressBar(ctx, S, x, y, width, height = 8) {
   const markerCol = near && S.tickCount % 12 < 6 ? PAL.trapMid : PAL.goldMid;
   fill(ix + iw - 3, iy - 2, 4, ih + 4, PAL.void);
   fill(ix + iw - 2, iy - 1, 2, ih + 2, markerCol);
-  ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = "10px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   ctx.textAlign = 'right';
   ctx.fillStyle = PAL.ink;
   ctx.fillText(`👹${bossFloor}F`, ix + iw - 6 + 1, iy + ih + 11);

@@ -9,7 +9,7 @@ import { S } from './game.js';
 // =====================================================================
 function setFont(size, weight = 'bold') { // eslint-disable-line no-unused-vars
   // 다젤DS15는 단일 굵기 픽셀 폰트라 weight는 쓰지 않음 (가짜 굵게 방지)
-  ctx.font = `${size}px 'SBEmoji12', 'DazelDS15', monospace`;
+  ctx.font = `${size}px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace`;
 }
 
 function wrapKoreanText(text, maxW, fontSize) {

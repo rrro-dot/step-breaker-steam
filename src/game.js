@@ -2328,7 +2328,7 @@ function drawFeverBanner() {
   rect(bx, by, bw, bh, pulse ? PAL.redBright : PAL.redMid);
   rect(bx + 2, by + 2, bw - 4, 2, pulse ? PAL.flash : PAL.goldBright);
   rect(bx + 2, by + bh - 4, bw - 4, 2, PAL.goldMid);
-  ctx.font = VIEW.isPC ? "11px 'SBEmoji12', 'DazelDS15', monospace" : "13px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = VIEW.isPC ? "11px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace" : "13px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   ctx.textAlign = 'center';
   ctx.fillStyle = PAL.ink;
   ctx.fillText(`🔥 FEVER!! ${S.feverTimer.toFixed(1)}s`, W / 2 + 1, by + (VIEW.isPC ? 15 : 18));
@@ -2345,7 +2345,7 @@ function drawFeverEntrySplash() {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(scale, scale);
-  ctx.font = "900 44px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = "900 44px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   ctx.textAlign = 'center';
   ctx.fillStyle = PAL.ink;
   ctx.fillText('🔥 FEVER!!', 3, 3);
@@ -2353,7 +2353,7 @@ function drawFeverEntrySplash() {
   ctx.fillText('🔥 FEVER!!', 0, 0);
   ctx.fillStyle = PAL.goldBright;
   ctx.fillText('🔥 FEVER!!', 0, -3);
-  ctx.font = "900 15px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = "900 15px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   ctx.fillStyle = PAL.ink;
   ctx.fillText('모든 적 1타 돌파 · 시간 정지', 2, 26);
   ctx.fillStyle = PAL.flash;
@@ -2445,7 +2445,7 @@ function drawShieldHUD() {
     const bx = breaking ? 34 : 12;
     rect(bx, baseY, 64, 14, PAL.void);
     rect(bx + 1, baseY + 1, 62, 12, breaking ? (blink ? PAL.trapMid : PAL.flameMid) : PAL.bgDark);
-    ctx.font = "11px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.font = "11px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
     ctx.textAlign = 'left';
     ctx.fillStyle = breaking ? PAL.white : PAL.stairMid;
     ctx.fillText(breaking ? '🛡️0 소진!' : '🛡️0 소진', bx + 5, baseY + 10);
@@ -2628,7 +2628,7 @@ function drawBossCarpetStair(s, ox, oy, isNext) {
   if (!S.steamStory && s.index === S.targetFlagFloor) {
     rect(sx + hw - 4, sy - 28, 2, 28, PAL.flash);
     rect(sx + hw - 2, sy - 28, 22, 12, PAL.redMid);
-    ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;
+    ctx.font = "10px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright;
     ctx.fillText(S.bestFloor > 0 ? `👑 BEST ${S.targetFlagFloor}F` : `👑 GOAL ${S.targetFlagFloor}F`, sx, sy - 33);
   }
   if (isNext) {
@@ -2636,9 +2636,9 @@ function drawBossCarpetStair(s, ox, oy, isNext) {
     const ay = sy - 8;
     if (S.showNextArrowHighlight) {
       rect(sx - 14, ay - 18, 28, 20, PAL.goldMid);
-      ctx.font = "14px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.ink; ctx.fillText(arrow, sx, ay - 3);
+      ctx.font = "14px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.ink; ctx.fillText(arrow, sx, ay - 3);
     } else {
-      ctx.font = "12px 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright; ctx.fillText(arrow, sx, ay);
+      ctx.font = "12px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace"; ctx.textAlign = 'center'; ctx.fillStyle = PAL.goldBright; ctx.fillText(arrow, sx, ay);
     }
   }
 }
@@ -2656,7 +2656,7 @@ function drawBossCountdownBanner() {
   rect(bx, by, bw, bh, blink ? PAL.trapMid : PAL.trapBot);
   rect(bx + 2, by + 2, bw - 4, 2, blink ? PAL.white : PAL.goldHi);
   rect(bx + 2, by + bh - 4, bw - 4, 2, PAL.goldMid);
-  ctx.font = VIEW.isPC ? "11px 'SBEmoji12', 'DazelDS15', monospace" : "13px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = VIEW.isPC ? "11px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace" : "13px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   ctx.textAlign = 'center';
   ctx.fillStyle = PAL.void;
   ctx.fillText(`⚠ BOSS IN ${rem}`, W / 2 + 1, by + (VIEW.isPC ? 15 : 18));
@@ -2672,7 +2672,7 @@ function drawPCKeyGuide() {
   rect(8, y, 108, 14, PAL.void);
   rect(9, y + 1, 106, 12, PAL.bgDark);
   rect(10, y + 2, 104, 1, PAL.bgLight);
-  ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = "10px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   ctx.textAlign = 'left';
   ctx.fillStyle = PAL.stoneLight;
   ctx.fillText('◀/▶ · A/D  STEP', 14, y + 10);
@@ -2693,7 +2693,7 @@ function drawPCKeyGuide() {
     rect(bx + 1, y + 1, fw, 12, PAL.bgMid);
     rect(bx + 1, y + 1, fw, 2, PAL.cyanMid);
   }
-  ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = "10px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   ctx.textAlign = 'center';
   ctx.fillStyle = ready ? PAL.void : PAL.hanji;
   ctx.fillText(ready ? '⚡ READY [SPACE/SHIFT]' : `⚡ ${pct}% [SPACE/SHIFT]`, bx + bw / 2, y + 10);
@@ -2895,7 +2895,7 @@ function render() {
     : PAL.goldMid;
   drawGauge(tBarY, tBarH, S.timeGauge / 100, timeCol); // time bar restored in steam shell too
   if (S.feverTimer > 0) {
-    ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.font = "10px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
     ctx.textAlign = 'center'; ctx.fillStyle = PAL.void;
     ctx.fillText('🔥 TIME FREEZE', barX + barW / 2 + 1, tBarY + (isPC ? 9 : 12));
     ctx.fillStyle = PAL.white;
@@ -2907,7 +2907,7 @@ function render() {
     S.feverTimer > 0 ? S.feverTimer / steamFeverDuration() : S.feverGauge / 100,
     S.feverTimer > 0 ? PAL.goldHi : feverReady ? (S.tickCount % 12 < 6 ? PAL.goldMid : PAL.cyanMid) : PAL.cyanMid);
 
-  ctx.font = isPC ? "11px 'SBEmoji12', 'DazelDS15', monospace" : "13px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = isPC ? "11px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace" : "13px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   const hudText = (txt, x, col, align) => {
     ctx.textAlign = align; ctx.fillStyle = PAL.ink;
     ctx.fillText(txt, x + 1, textY + 1); // 그림자
@@ -2920,7 +2920,7 @@ function render() {
   }
   // Top strip: STAGE + number only in the steam shell (stage-local
   // floor); mobile keeps cumulative floor + combo badge.
-  ctx.font = isPC ? "17px 'SBEmoji12', 'DazelDS15', monospace" : "19px 'SBEmoji12', 'DazelDS15', monospace";
+  ctx.font = isPC ? "17px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace" : "19px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
   const inBossHud = S.state === 'BOSS_INTRO' || S.state === 'BOSS_FIGHT'
     || S.state === 'BOSS_OUTRO';
   const hudStageIdx = inBossHud ? Math.max(0, steamStageIdx - 1) : steamStageIdx;
@@ -2932,7 +2932,7 @@ function render() {
   hudText(floorTxt, W / 2, steamShell ? PAL.goldHi : PAL.white, 'center');
   if (!steamShell && S.combo > 0) {
     const comboCol = S.combo >= 50 ? PAL.goldHi : S.combo >= 30 ? PAL.goldMid : S.combo >= 10 ? PAL.cyanMid : PAL.stairTop;
-    ctx.font = "10px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.font = "10px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
     const badgeTxt = `${S.combo} COMBO`;
     const bw = Math.round(ctx.measureText(badgeTxt).width) + 10;
     const bx = Math.round(W / 2 + ctx.measureText(floorTxt).width / 2 + 6);
@@ -2942,7 +2942,7 @@ function render() {
     ctx.fillText(badgeTxt, bx + bw / 2, textY - 7);
   }
   if (S.paused) {
-    ctx.font = "19px 'SBEmoji12', 'DazelDS15', monospace";
+    ctx.font = "19px 'Mona12ColorEmoji', 'SBEmoji12', 'DazelDS15', monospace";
     ctx.textAlign = 'center'; ctx.fillStyle = PAL.ink;
     ctx.fillText('⏸ 일시정지', W / 2 + 1, Math.round(H * 0.4) + 1);
     ctx.fillStyle = PAL.white;
