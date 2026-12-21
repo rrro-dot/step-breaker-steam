@@ -26,6 +26,14 @@
       "frameH": 96,
       "res": 2
     },
+    "prince_hop": {
+      "src": "./assets/sprites/prince_hop.png",
+      "cols": 4,
+      "rows": 1,
+      "frameW": 128,
+      "frameH": 128,
+      "res": 2
+    },
     "hero_punch": {
       "src": "./assets/sprites/hero_punch.png",
       "cols": 4,

@@ -637,10 +637,10 @@ const LightningDashFX = {
     const D = this.dash;
     if (!D || !D.following) return null;
     const t = D.act.t;
-    if (t < 0.08) return { sheet: 'hero_punch', frame: 0 };          // 준비 (WIDE)
-    if (t < 0.12) return { sheet: 'hero_punch', frame: 1 };          // 손뼉 직전
-    if (D.act.frozen || t < 0.55) return { sheet: 'hero_kick', frame: 2 }; // 공격·정지 (CLAP)
-    return { sheet: 'hero_jump', frame: 1 };                          // 연쇄 이동
+    if (t < 0.08) return { sheet: 'prince_hop', frame: 1 };          // 준비 (웅크림)
+    if (t < 0.12) return { sheet: 'prince_hop', frame: 1 };          // 손뼉 직전
+    if (D.act.frozen || t < 0.55) return { sheet: 'prince_hop', frame: 2 }; // 공격·정지 (케이프 펼침)
+    return { sheet: 'prince_hop', frame: 2 };                          // 연쇄 이동
   },
   // ---- 번개 게이지 100% 충전 아우라: pixelfx fx/lightning/electrified + createAct (기존 사각 스파크 대체) ----
   aura: null,      // { act, back, front, anchor, dir, joltWins }
@@ -648,7 +648,7 @@ const LightningDashFX = {
   /** 도사 대기 프레임 알파로 실루엣 마스크 생성 (시트가 아직 없으면 null) */
   buildAuraMasks() {
     if (this.auraMasks) return this.auraMasks;
-    const e = Sprites.sheets.hero_idle || Sprites.sheets.hero;
+    const e = Sprites.sheets.prince_hop || Sprites.sheets.hero_idle || Sprites.sheets.hero;
     if (!e || !e.loaded) return null;
     const lw = Math.round(e.frameW / e.res), lh = Math.round(e.frameH / e.res);
     const c = document.createElement('canvas'); c.width = lw; c.height = lh;
@@ -1265,20 +1265,21 @@ function drawDyingRaymanHero(sx, sy) {
   const headCol = flash ? PAL.trapMid : PAL.flameHi;
   const shoeCol = S.builds.steelBoots > 0 ? PAL.cyanMid : PAL.trapMid;
 
-  // 모션 시트 hero_dying (0 놀람 · 1·2 허우적 · 3 엎어짐) 우선, 없으면 6포즈 시트 슬롯 5, 그것도 없으면 프로시저럴
+  // prince_hop 점프/착지 프레임 우선 (전용 사망 프레임 없음), 없으면 hero_dying, 그것도 없으면 프로시저럴
   const flailFrame = 1 + ((S.tickCount >> 2) & 1);
   if (dy.kind === 'fall' && dy.phase === 'hang') {
     const flail = (S.tickCount >> 1) & 1;
     const jitterX = (S.tickCount & 1) ? 1 : -1;
-    if (drawSpriteFrame('hero_dying', 0, cx + jitterX, cy + 2, { flipX: dy.dir === -1 })
-      || drawSpriteFrame('hero', 5, cx + jitterX, cy + 2, { flipX: !!flail })) {
+    if (drawSpriteFrame('prince_hop', 2, cx + jitterX, cy + 2, { flipX: dy.dir === -1 })
+      || drawSpriteFrame('hero_dying', 0, cx + jitterX, cy + 2, { flipX: dy.dir === -1 })) {
       drawDyingSpeechBubble(cx, cy);
       return;
     }
   } else if (dy.kind === 'knockback' && dy.landed) {
     const dir = dy.dir || -1;
     const squashed = dy.squashTimer > 0;
-    const drew = drawSpriteFrame('hero_dying', 3, cx, cy + 2, { flipX: dir === -1, h: squashed ? 40 : undefined })
+    const drew = drawSpriteFrame('prince_hop', 3, cx, cy + 2, { flipX: dir === -1, h: squashed ? 30 : undefined })
+      || drawSpriteFrame('hero_dying', 3, cx, cy + 2, { flipX: dir === -1, h: squashed ? 40 : undefined })
       || drawSpriteFrame('hero', 5, cx, cy + 2, {
         flipX: dir === -1,
         w: squashed ? 44 : 38,
@@ -1291,7 +1292,7 @@ function drawDyingRaymanHero(sx, sy) {
   } else {
     const rot = dy.rot & 3;
     const flips = { flipX: rot === 1 || rot === 2, flipY: rot === 2 || rot === 3 };
-    if (drawSpriteFrame('hero_dying', flailFrame, cx, cy + 2, flips) || drawSpriteFrame('hero', 5, cx, cy + 2, flips)) {
+    if (drawSpriteFrame('prince_hop', 2, cx, cy + 2, flips) || drawSpriteFrame('hero_dying', flailFrame, cx, cy + 2, flips)) {
       return;
     }
   }
@@ -1415,36 +1416,33 @@ function drawDyingRaymanHero(sx, sy) {
 }
 
 // ---------------------------------------------------------------------
-// 주인공 모션 시트 프레임 선택 (hero_idle 4 · hero_jump 3 · hero_punch 4 · hero_kick 4 · hero_hit 2)
-// 동작 타이머(animTimer)가 처음 설정된 값을 기억해 진행률(0→1)로 프레임을 고름. 시트가 없으면 null.
+// 주인공 모션 시트 프레임 선택 (prince_hop 4: 0 대기 · 1 웅크림 · 2 점프/케이프 펼침 · 3 착지)
+// 동작 타이머(animTimer)가 처음 설정된 값을 기억해 진행률(0→1)로 프레임을 고름.
+// 시트 미로드 시 drawRaymanHero의 기존 hero 시트 폴백이 받는다.
+// 펀치·킥·피격 전용 프레임은 아직 없어 점프/착지/웅크림 프레임으로 임시 대체한다.
 // ---------------------------------------------------------------------
-const HERO_IDLE_SEQ = [0, 1, 0, 1, 0, 1, 2, 3]; // 숨쉬기 3회 후 부적 스파크 1회
-const HERO_IDLE_TICKS = 9;                      // 프레임당 9틱 (60Hz 기준 약 0.15초)
-
 function heroMotionFrame(hopOpts) {
   const pl = S.player;
   const dashPose = S.state === 'AUTO_MOVE' ? LightningDashFX.heroPose() : null;
   if (dashPose) return dashPose;
-  if (pl.hitFlash > 0) return { sheet: 'hero_hit', frame: (S.tickCount >> 2) & 1 };
+  if (pl.hitFlash > 0) return { sheet: 'prince_hop', frame: 1 };
   const st = pl.animState;
-  // 호핑 연출 중: 공격 상태가 아니면 공중=hero_jump, 착지 자세 구간=hero_idle
+  // 호핑 연출 중: 공중 구간 진행률로 웅크림→점프→착지, 지면 구간은 대기
   if (hopOpts && st !== 'PUNCH' && st !== 'KICK') {
     if (hopOpts.airborne) {
       const p = Math.min(1, Math.max(0, hopOpts.hopT || 0));
-      return { sheet: 'hero_jump', frame: p < 0.34 ? 0 : p < 0.67 ? 1 : 2 };
+      return { sheet: 'prince_hop', frame: p < 0.3 ? 1 : p < 0.75 ? 2 : 3 };
     }
-    return { sheet: 'hero_idle', frame: HERO_IDLE_SEQ[Math.floor(S.tickCount / HERO_IDLE_TICKS) % HERO_IDLE_SEQ.length] };
+    return { sheet: 'prince_hop', frame: 0 };
   }
   if (st === 'JUMP' || st === 'PUNCH' || st === 'KICK') {
     if (pl._animSeen !== st || pl.animTimer > (pl._animMax || 0)) { pl._animSeen = st; pl._animMax = Math.max(1, pl.animTimer); }
     const p = 1 - pl.animTimer / pl._animMax; // 0: 막 시작 → 1: 끝
-    if (st === 'JUMP') return { sheet: 'hero_jump', frame: p < 0.34 ? 0 : p < 0.67 ? 1 : 2 };
-    // 펀치·킥: 준비(짧게) → 타격 → 마무리 → 복귀
-    const f = p < 0.18 ? 0 : p < 0.55 ? 1 : p < 0.82 ? 2 : 3;
-    return { sheet: st === 'PUNCH' ? 'hero_punch' : 'hero_kick', frame: f };
+    if (st === 'JUMP') return { sheet: 'prince_hop', frame: p < 0.3 ? 1 : p < 0.75 ? 2 : 3 };
+    return { sheet: 'prince_hop', frame: st === 'PUNCH' ? 2 : 3 };
   }
   pl._animSeen = st;
-  return { sheet: 'hero_idle', frame: HERO_IDLE_SEQ[Math.floor(S.tickCount / HERO_IDLE_TICKS) % HERO_IDLE_SEQ.length] };
+  return { sheet: 'prince_hop', frame: 0 };
 }
 
 // hopOpts (선택): { airborne, hopT, shadowX, shadowY, showShadow } — 호핑 연출 포즈.
@@ -1466,7 +1464,7 @@ function drawRaymanHero(sx, sy, scale = 1, hopOpts = null) {
   const hasMotion = !!motion;
   // 모션 시트는 발끝이 칸 바닥선에 맞춰져 있어 킥 들썩임·대기 흔들림을 그림 자체가 표현.
   // 호핑 중에는 포물선 높이가 좌표에 이미 반영돼 있어 추가 -7 띄움을 하지 않는다.
-  const yOff = hopOpts ? 0 : isJump ? -7 : hasMotion ? 0 : isKick ? -4 : bob;
+  const yOff = hopOpts ? 0 : isJump ? -7 : hasMotion && motion.frame !== 0 ? 0 : isKick ? -4 : bob;
 
   // 발밑 접지 그림자: 납작한 픽셀 타원 + 가장자리 1px 디더링 (PAL 어두운 음영만, 점프 시 축소).
   // 호핑 중에는 지면 투영점(shadowX/Y)에 고정하고 정점 구간(showShadow=false)엔 숨긴다.
